@@ -821,8 +821,11 @@ v7 scenarios the median is 2 calls and the sum 18 (v8 not comparable, v7: 2 and 
 
 - **`restart_loop`: no cause in either run (v6, v7: "costmap not received").** In both runs
   `diagnose` heard no error on `/rosout` in its 5 s window: the node logs its error once per 8 to
-  9 s cycle, so the window catches it about half the time (2 of 4 over v6 to v9). The logs check
-  is unchanged since 0.11.0; not a regression, but the window is too short for a loop.
+  9 s cycle, so the window catches it about half the time: four `diagnose` runs afterwards gave
+  the `logs` warning twice. What the check hears is unchanged since 0.11.0, but the v9 agents
+  read the quiet window, then marked `expected: true`, as reassurance; `8221676` drops that flag
+  from the logs finding. Not rerun with agents after that commit. The window stays too short
+  for a loop.
 - **`declared_drift`: the `urdf_path` error is back (v8: none, one run).** The 0.11.2 schema hint
   did not prevent it; the agent quotes the refusal and asks for the hint in the schema, which
   already has it. `list --brief` shows only the first sentence of the tool description.
