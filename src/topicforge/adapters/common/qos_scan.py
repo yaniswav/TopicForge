@@ -482,12 +482,14 @@ def scan_endpoints(
     reports.sort(key=lambda r: r.severity != "incompatible")
     totals = (len(reports), len(matched), len(not_matched))
     return MismatchScan(
-        summary=scan_summary(reports, not_matched, len(matched))
-        + (
+        # First when nothing was compared: at the end, agents read the zeros as a pass (v9).
+        summary=(
             ""
             if pairs_checked
-            else " No reader-writer pair with QoS in scope: nothing was compared."
-        ),
+            else "Nothing was compared (no reader-writer pair with QoS in scope), so this is "
+            "not an all-clear: "
+        )
+        + scan_summary(reports, not_matched, len(matched)),
         reports=reports[:MAX_ITEMS],
         matched=matched[:MAX_ITEMS],
         not_matched=not_matched[:MAX_ITEMS],

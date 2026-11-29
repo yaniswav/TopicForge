@@ -1103,10 +1103,12 @@ def _event(guid: str, at_ns: int, kind: str = "discovered") -> ParticipantEvent:
     )
 
 
-def _restarting(lives: int, ago_s: int, every_s: int = 1) -> DiagnoseService:
+def _restarting(lives: int, ago_s: int, every_s: int = 1, sample: Any = None) -> DiagnoseService:
     """A node `x` with `lives` participants, started `every_s` apart, the newest `ago_s` ago."""
     base = time.time_ns()
     adapter = _calm(Scripted())
+    if sample is not None:
+        adapter.over["sample_messages"] = sample
     adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(lives)]
     adapter.over["participant_events"] = [
         _event(f"g{i}", base - i * every_s * _NS)
@@ -1320,7 +1322,7 @@ def test_the_topicforge_cli_participant_is_not_a_life_of_any_node() -> None:
     adapter = _calm(Scripted())
     adapter.over["list_participants"] = [_participant("x", "g0"), _participant("x", "g1"), cli]
     found = _by(_run(adapter), "dds", "warning")
-    assert [f.subject for f in found] == ["/x"] and "2 participants" in found[0].text
+    assert [f.subject for f in found] == ["/x"] and "2 lives seen" in found[0].text
 
 
 def test_params_file_on_a_node_without_parameter_services_says_it_was_not_compared(
@@ -1404,7 +1406,7 @@ def test_a_restart_loop_without_a_ros2_cli_suggests_no_rosout_command() -> None:
 def test_a_loop_still_going_says_its_count_is_as_of_the_sweep() -> None:
     # Eval shape: 7 lives when the check ran, 10 discoveries a sweep later (a restart every 6 s).
     going = _by(_restarting(7, 5, every_s=6).diagnose(), "dds", "critical")[0].text
-    assert "restarted at least 6 times in the last 300 s (7 participants" in going
+    assert "restarted at least 6 times in the last 300 s (7 lives seen" in going
     assert "may differ on a later call" in going
     over = _by(_restarting(7, 400, every_s=6).diagnose(), "dds", "critical")[0].text
     assert "may differ on a later call" not in over
@@ -1584,3 +1586,16 @@ def test_a_pair_with_the_sampler_helper_names_it_in_the_hints() -> None:
     assert with_sampler_hint(scan) == scan
     hinted = with_sampler_hint(scan.model_copy(update={"not_matched": [pair]}))
     assert hinted.hints[-1].startswith("/_topicforge_sampler_<pid> is TopicForge's")
+
+
+def test_a_restart_loop_makes_the_logs_check_listen_longer() -> None:
+    """v9: a loop logs once per life (8 to 9 s); a 5 s window caught it 2 times of 4."""
+    seen: list[float] = []
+
+    def record(topic: str, count: int, **kwargs: Any) -> Any:
+        if topic == "/rosout":
+            seen.append(kwargs["timeout_s"])
+        return _no_logs(topic, count)
+
+    _restarting(4, 3, every_s=8, sample=record).diagnose(budget_s=40)
+    assert seen == [10.0]

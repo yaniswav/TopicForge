@@ -484,6 +484,7 @@ Return DDS participant lifecycle events (`discovered` / `lost`) from a recent wi
 | --- | --- | --- | --- | --- | --- |
 | `domain_id` | `int` | no | `0` | >= 0, <= 232 | Ignored: it does not switch domains and is only range-checked (0..232). The domain observed is the one joined at startup (`TOPICFORGE_DDS_DOMAIN_ID`), reported in the response `domain_id`; `note` flags a different non-zero value. |
 | `lookback_s` | `int` | no | `300` | >= 1, <= 86400 | Window in seconds, 1..86400, default 300. A larger window may hit the 200-event cap. |
+| `node` | `str \| null` | no | `null` | - | Keep only the events of this node (`/name`); `restarts_by_name` stays whole. |
 
 ### Output (top-level fields)
 

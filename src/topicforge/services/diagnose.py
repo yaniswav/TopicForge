@@ -97,6 +97,7 @@ _STAMPED_TYPES: tuple[str, ...] = (
     "sensor_msgs/msg/MagneticField",
 )
 _LOG_TIMEOUT_S = 5.0
+_LOG_LOOP_TIMEOUT_S = 10.0  # a restart loop logs once per life: 5 s caught it 2 times of 4 (v9)
 _LOG_COUNT = 50
 _NODE_READ_S = 3.0
 _NAMED_NODE_READ_S = 6.0
@@ -138,6 +139,7 @@ class _Ctx:
     skipped: list[SkippedCheck] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     named_ids: set[int] = field(default_factory=set)  # id() of findings that involve `node`
+    restart_loop: bool = False  # set by the DDS check: the logs check then listens longer
 
     def left(self) -> float:
         return self.deadline - self.clock()
@@ -324,6 +326,7 @@ def check_dds(ctx: _Ctx) -> list[Finding]:
     cli_up = ctx.report is None or ctx.report.ros_backend != "none"
     ros_nodes = {n.lstrip("/") for n in recent} | {n.lstrip("/") for n in ctx.nodes or ()}
     out += _restart_findings(lives, starts, ctx.wall_ns(), ros_nodes if cli_up else frozenset())
+    ctx.restart_loop = any(count >= 3 for count in lives.values())
     left = [
         (p.node_names[0] if p.node_names else (p.name or p.guid[:8]))
         for p in parts.participants
@@ -546,9 +549,9 @@ def _restart_findings(
                 f"/{name}",
                 (
                     f"/{name} restarted at least {count - 1} times in the last {_EVENT_LOOKBACK_S} s "
-                    f"({count} participants carried its name): a restart loop."
+                    f"({count} lives seen, each a new participant): a restart loop."
                     if loop
-                    else f"/{name} restarted once (2 participants carried its name)."
+                    else f"/{name} restarted once (2 lives seen, each a new participant)."
                 )
                 + trend,
                 _ev(
@@ -763,9 +766,10 @@ def _tf_fix(kind: str, frames: list[str]) -> list[SuggestedFix]:
 def check_logs(ctx: _Ctx) -> list[Finding]:
     """One warning per node that logged an error or fatal line while `/rosout` was listened to."""
     # The live adapter listens for the timeout less its own stop reserve out of what is left.
-    window = max(min(_LOG_TIMEOUT_S, ctx.left() - _LOG_STOP_RESERVE_S), 0.0)  # an upper bound
+    listen = _LOG_LOOP_TIMEOUT_S if ctx.restart_loop else _LOG_TIMEOUT_S
+    window = max(min(listen, ctx.left() - _LOG_STOP_RESERVE_S), 0.0)  # an upper bound
     result = ctx.inspector.sample_messages(
-        "/rosout", _LOG_COUNT, timeout_s=_LOG_TIMEOUT_S, min_log_level="error"
+        "/rosout", _LOG_COUNT, timeout_s=listen, min_log_level="error"
     )
     latest: dict[str, tuple[int, str]] = {}
     for sample in result.samples:  # oldest first: the last line of a node is its newest
@@ -779,8 +783,8 @@ def check_logs(ctx: _Ctx) -> list[Finding]:
                 "logs",
                 None,
                 (
-                    f"No error-level line on /rosout in the {_LOG_TIMEOUT_S:g} s listened to."
-                    if window >= _LOG_TIMEOUT_S
+                    f"No error-level line on /rosout in the {listen:g} s listened to."
+                    if window >= listen
                     else "No error-level line on /rosout in up to "
                     f"{window:g} s listened to (the budget cut the window)."
                 ),

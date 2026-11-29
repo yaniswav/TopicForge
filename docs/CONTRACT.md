@@ -1832,8 +1832,8 @@ No schema change, no new tool. One parameter description changes, so `tools/list
 
 ### 9.34 Evaluation v8 follow-ups (0.11.3)
 
-Additive only: one optional output field, one optional input, runtime text. `tools/list` grows
-from 103,285 to 103,510 bytes.
+Additive only: one optional output field, two optional inputs, runtime text. `tools/list` grows
+from 103,285 to 103,671 bytes.
 
 - `diagnose.findings[].expected` (bool, default `false`): `true` on a condition that is usual on
   a healthy robot and listed for completeness: topics with a subscriber and no publisher, topics
@@ -1848,3 +1848,14 @@ from 103,285 to 103,510 bytes.
 - `get_node_info` with `param_diff_only`: the note also says that the empty interface lists do
   not mean the node has none, and that live-only parameter names are in `param_diff_summary`.
 - `health_check.dds_security`: description only (a TopicForge limit, not a robot fault).
+- `participant_events.node` (optional): keep only the events whose `node_names` hold that node
+  (leading `/` optional); `total` still counts every event and `restarts_by_name` stays whole.
+- `inspect_tf.urdf_path` set to `/robot_description` (or without the slash) now reads that topic
+  instead of being refused.
+- `inspect_tf.hints` gains a sentence naming the non-stale dynamic frames whose `age_s` is at
+  least half of `stale_after_s` (0.5 s minimum).
+- `detect_qos_mismatches.summary` starts with "Nothing was compared ... not an all-clear" when
+  `pairs_checked` is 0 (the sentence used to come last).
+- `diagnose`: the `logs` check listens 10 s instead of 5 s when the `dds` check found a restart
+  loop; restart texts read "N lives seen, each a new participant" instead of "N participants
+  carried its name".

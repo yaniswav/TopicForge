@@ -10,13 +10,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [0.11.3] - 2026-11-29
 
 Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section 9.34).
-`tools/list` is 103,510 bytes.
+`tools/list` is 103,671 bytes.
 
 ### Added
 
 - `diagnose` findings carry `expected`: `true` for conditions that are usual on a healthy robot
   (topics with only a publisher or only a subscriber), so they are not read as faults.
 - `inspect_tf` takes `findings_only` to leave out the per-frame list and keep the answer short.
+- `participant_events` takes `node` to keep the events of one node.
 - Evaluation bench: a `frame_no_tf` scenario (`/scan_edge` stamped with a frame no transform
   reaches), so the `diagnose` finding for it keeps a test now that `healthy` is clean.
 
@@ -26,6 +27,11 @@ Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section
 - `detect_qos_mismatches` names `/_topicforge_sampler_<pid>` as TopicForge's own helper.
 - `get_node_info` with `param_diff_only` says the empty interface lists are on purpose.
 - The `dds_security` description says it is a TopicForge limit, not a robot fault.
+- `inspect_tf` accepts `urdf_path="/robot_description"` as the topic, and names frames that fall
+  behind without being stale yet.
+- `detect_qos_mismatches` says first when nothing was compared.
+- `diagnose` listens to `/rosout` for 10 s when it found a restart loop (the 5 s window missed the
+  loop's error half of the time), and its restart text counts lives instead of participants.
 
 ## [0.11.2] - 2026-11-23
 

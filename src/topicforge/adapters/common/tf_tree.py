@@ -125,7 +125,8 @@ def build_tf_report(
         message_count=len(capture.static) + len(capture.dynamic),
         findings=findings,
         hints=_hints(rtf, findings, bool(capture.dynamic), bool(frames))
-        + _world_frames_hint(declared.extra),
+        + _world_frames_hint(declared.extra)
+        + _quiet_frames_hint(frames, stale_after_s),
         path=path,
         path_note=path_note,
         reference_ns=reference_ns,
@@ -167,6 +168,19 @@ def _declared(urdf: UrdfModel | None, urdf_note: str | None, frames: list[str]) 
 
 # REP 105 frames above the robot: never URDF links on a sound robot.
 _WORLD_FRAMES = frozenset({"map", "odom", "earth", "world"})
+
+
+def _quiet_frames_hint(frames: list[TfFrame], stale_after_s: float) -> list[str]:
+    """Dynamic frames falling behind but not yet stale: a 5 s window hid a dying edge (v6 to v9)."""
+    floor = max(0.5, stale_after_s / 2)
+    quiet = [f for f in frames if not f.stale and f.age_s is not None and f.age_s >= floor]
+    if not quiet:
+        return []
+    named = ", ".join(f"{f.name} ({f.age_s:g} s)" for f in quiet[:4])
+    return [
+        f"Behind the newest stamp but under stale_after_s: {named}. A publisher may be "
+        "stopping: call again with a longer window_s or a lower stale_after_s."
+    ]
 
 
 def _world_frames_hint(extra: list[str]) -> list[str]:

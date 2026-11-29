@@ -75,6 +75,7 @@ from topicforge.tools.descriptions import (
     DIAGNOSE_DESC,
     DOMAIN_PARAM_DESC,
     END_S_PARAM_DESC,
+    EVENTS_NODE_PARAM_DESC,
     FINDINGS_ONLY_PARAM_DESC,
     GET_IMAGE_DESC,
     GET_NODE_INFO_DESC,
@@ -447,8 +448,9 @@ def _register_dds_tools(
                 le=86400,
             ),
         ] = 300,
+        node: Annotated[str | None, Field(description=EVENTS_NODE_PARAM_DESC)] = None,
     ) -> ParticipantEventListing:
-        return inspector.participant_events(domain_id, lookback_s)
+        return inspector.participant_events(domain_id, lookback_s, node)
 
     @mcp.tool(
         annotations=read_only_annotations("Topic metrics", open_world=True),
