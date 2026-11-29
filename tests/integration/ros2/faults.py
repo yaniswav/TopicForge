@@ -32,6 +32,7 @@ QOS_MISMATCH = "qos_mismatch"
 RESTART_LOOP = "restart_loop"
 DECLARED_DRIFT = "declared_drift"
 GRAPH_V1_V2 = "graph_v1_v2"
+FRAME_NO_TF = "frame_no_tf"
 FAULTS = (
     HEALTHY,
     BLOCKED_EXECUTOR,
@@ -40,6 +41,7 @@ FAULTS = (
     RESTART_LOOP,
     DECLARED_DRIFT,
     GRAPH_V1_V2,
+    FRAME_NO_TF,
 )
 
 # qos_mismatch: the laser edge publisher offers best_effort, /edge_viewer asks for reliable.
@@ -58,6 +60,9 @@ MAP_ODOM_EDGE = model.TF_FLAKY_EDGE
 # declared_drift: where the parameter file sits next to this module (the runner makes it absolute).
 DRIFT_PARAMS_FILE = model.PARAMS_FILE_NAME
 TOOL_FRAME = "tool"
+# frame_no_tf: /scan_edge stamped with a frame no transform reaches (the v7 bench defect, kept
+# on purpose so the `diagnose` frame_id finding keeps a scenario).
+EDGE_ORPHAN_FRAME = "edge_laser"
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,7 @@ COMPANIONS: dict[str, tuple[Companion, ...]] = {
     RESTART_LOOP: (Companion("fault_nodes.py", ("flapper",)),),
     DECLARED_DRIFT: (),
     GRAPH_V1_V2: (Companion("graph_change.py", when="after_baseline"),),
+    FRAME_NO_TF: (),
 }
 
 
@@ -92,6 +98,7 @@ class Profile:
     map_odom_flaky: bool = False
     urdf_drift: bool = False
     edge_best_effort: bool = False
+    edge_orphan_frame: bool = False
 
 
 def profile_for(fault: str) -> Profile:
@@ -103,6 +110,7 @@ def profile_for(fault: str) -> Profile:
         map_odom_flaky=fault == TF_STALE,
         urdf_drift=fault == DECLARED_DRIFT,
         edge_best_effort=fault == QOS_MISMATCH,
+        edge_orphan_frame=fault == FRAME_NO_TF,
     )
 
 

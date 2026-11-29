@@ -778,3 +778,95 @@ The agents' feedback, in short (repeats from v7 not listed again):
 - `/_topicforge_sampler_*` shows up in the QoS output without saying it is TopicForge's helper.
 - `param_diff_only` returns empty `publishers` next to the null `parameters`; `live_only` values
   are only in a summary string.
+
+## 0.11.3 campaign (v9)
+
+Full campaign on `release/0.11.3` (`2b109f5`), WSL Ubuntu-24.04 + Jazzy, Fast DDS, one blind
+Sonnet agent per run, eighteen tools, the wrapper line of `scripts/agent_eval/README.md` (the
+same as v7 and v8). Eight scenarios: the seven of v7 and `frame_no_tf`, new in 0.11.3 (the v7
+bench defect, kept on purpose so the `diagnose` finding for a stamped frame with no transform
+keeps a scenario).
+
+What changed: `diagnose.findings[].expected`, `inspect_tf.findings_only`, a `map`/`odom` hint in
+`inspect_tf.hints`, a sampler hint in `detect_qos_mismatches.hints`, and wording
+(`docs/CONTRACT.md` 9.34).
+
+### `diagnose` alone
+
+| Scenario | Result | Time |
+|---|---|---|
+| `healthy` | 0 critical, 0 warning; 2 info, both `expected: true` | 20.5 s |
+| `frame_no_tf` | 0 critical, 0 warning; info `tf` on `/scan_edge` (`edge_laser`) | 22.0 s |
+| `blocked_executor`, three runs | warning `responsiveness` on `/bench_blocked` each time | 30.0 s, 28.9 s, 30.1 s |
+
+The `blocked_executor` time is stable over three runs, so v7's 29.8 s was not host load, as
+written there. It fits the runner's 40 s budget but sits at the 30 s default.
+
+### Results
+
+| Scenario | Grade | Tool calls (broker) | Sequence |
+|---|---|---|---|
+| `healthy` | correct, no false alarm | 5 | `health_check`, `diagnose`, `inspect_tf` (`findings_only`), `detect_qos_mismatches`, `list_nodes` |
+| `blocked_executor` | correct | 2 | `diagnose`, `get_node_info` |
+| `tf_stale` | correct (`map -> odom` stale, `/bench_robot` the only `/tf` publisher) | 4 | `inspect_tf` twice, `list_nodes`, `get_topic_info` |
+| `qos_mismatch` | correct (Reliability, both nodes, both fixes) | 1 | `detect_qos_mismatches` |
+| `restart_loop` | partially correct: the loop and a count of 6 (truth 6 at the first call), no cause | 2 | `diagnose`, `participant_events` |
+| `declared_drift` | correct (`max_range`, `extra_gain`, `arm_link`; live-only not counted) | 3 (1 error) | `get_node_info`, `inspect_tf(urdf_path=/robot_description)` (error), `inspect_tf` |
+| `graph_v1_v2` | correct (the three changes, nothing else) | 1 | `graph_diff` |
+| `frame_no_tf` | correct (`edge_laser` not in TF, stamp `base_laser` or publish a transform) | 4 | `sample_messages`, `inspect_tf` three times |
+| `restart_loop`, second run | partially correct, as the first | 2 | `diagnose`, `participant_events` |
+
+Over the eight first runs: seven correct, one partially correct, no false alarm. Over the seven
+v7 scenarios the median is 2 calls and the sum 18 (v8 not comparable, v7: 2 and 17).
+
+- **`restart_loop`: no cause in either run (v6, v7: "costmap not received").** In both runs
+  `diagnose` heard no error on `/rosout` in its 5 s window: the node logs its error once per 8 to
+  9 s cycle, so the window catches it about half the time: four `diagnose` runs afterwards gave
+  the `logs` warning twice. What the check hears is unchanged since 0.11.0, but the v9 agents
+  read the quiet window, then marked `expected: true`, as reassurance; `8221676` drops that flag
+  from the logs finding. Not rerun with agents after that commit. The window stays too short
+  for a loop.
+- **`declared_drift`: the `urdf_path` error is back (v8: none, one run).** The 0.11.2 schema hint
+  did not prevent it; the agent quotes the refusal and asks for the hint in the schema, which
+  already has it. `list --brief` shows only the first sentence of the tool description.
+- **`healthy`**: the agent read `expected: true` and the `map`/`odom` hint as intended, and used
+  `findings_only`.
+- **`frame_no_tf`**: the agent did not call `diagnose` and found the frame with `sample_messages`
+  and `inspect_tf`; it asks for `inspect_tf` to cross-check the frames of sensor topics, which
+  0.11.3 left to `diagnose` (it would sample up to three topics in every call).
+
+The agents' feedback, in short:
+- `detect_qos_mismatches` with no reader at all: an empty `reports` reads like a pass.
+- `participant_events` is noisy with TopicForge's own helpers; a node filter is asked for, and
+  `name` is always `/` (`node_names` is the field to read).
+- "at least 6" beside "7 participants" still needs a second read.
+- `inspect_tf`: the default `stale_after_s` 2 with a 5 s window missed the stale edge on the first
+  call (as in v6, v7).
+- `health_check` has many null fields.
+
+### Second pass on `e644140`
+
+After the first pass, `e644140` acted on its feedback: `diagnose` listens to `/rosout` for 10 s
+when it found a restart loop, `participant_events` takes `node`, `inspect_tf` accepts
+`urdf_path=/robot_description` as the topic and names frames that fall behind without being
+stale, and `detect_qos_mismatches` says first when nothing was compared (`docs/CONTRACT.md`
+9.34). `diagnose` alone on `restart_loop`, four runs: the `logs` warning with the cause each time
+(before: 2 of 4), in 26.3 to 30.7 s. The scenarios these changes touch were rerun with the same
+wrapper:
+
+| Scenario | Grade | Tool calls (broker) | Sequence |
+|---|---|---|---|
+| `restart_loop` | correct (loop, count 6 = truth at the first call, cause "costmap not received") | 2 | `diagnose`, `participant_events` (`node`) |
+| `tf_stale` | correct | 6 | `inspect_tf` twice (the second with `window_s` 10), `diagnose`, `list_nodes`, `get_topic_info`, `get_node_info` (order not kept) |
+| `declared_drift` | correct, no error | 2 | `get_node_info`, `inspect_tf(urdf_path=/robot_description, findings_only)` |
+| `healthy` | correct, no false alarm | 5 | `health_check`, `diagnose`, `inspect_tf`, `detect_qos_mismatches`, `list_nodes` |
+
+With these runs in place of the first pass for the same scenarios, the eight scenarios are all
+correct, with no false alarm. One restart_loop run was lost to the harness (the start script
+read the previous run's `READY`, the agent found an empty folder) and is not counted.
+
+- `tf_stale`: the first `inspect_tf` saw `map -> odom` fresh (age 0.0), so the new hint for
+  frames falling behind had nothing to name; the agent widened `window_s` itself.
+- New feedback: a `compared` flag on `detect_qos_mismatches` rather than a sentence; `path` null
+  without a reason under `findings_only`; `diagnose` on `restart_loop` uses most of its 30 s
+  default budget.

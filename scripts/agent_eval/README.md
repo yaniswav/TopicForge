@@ -61,7 +61,7 @@ python scripts/agent_eval/ros2_scenarios.py <scenario> [--variant tools|prompt|d
 ```
 
 Scenarios: `healthy`, `blocked_executor`, `tf_stale`, `qos_mismatch`, `restart_loop`,
-`declared_drift`, `graph_v1_v2`. The runner starts the broker, the robot and the fault, then
+`declared_drift`, `graph_v1_v2`, `frame_no_tf` (0.11.3). The runner starts the broker, the robot and the fault, then
 prints `READY`, the question, and the paths of the agent's prompt (`prompt.txt`) and working
 folder (`work/`, only `tf.py` and a README). Create the `stop` file in the run folder when the
 agent is done: the runner writes `summary.json` (the agent's tool calls, counted by the broker,

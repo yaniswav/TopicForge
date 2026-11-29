@@ -261,11 +261,12 @@ def test_fault_arguments_are_split_from_the_ros_arguments() -> None:
 
 
 def test_profiles_set_exactly_one_fault_each() -> None:
-    flags = ("map_odom_flaky", "urdf_drift", "edge_best_effort")
+    flags = ("map_odom_flaky", "urdf_drift", "edge_best_effort", "edge_orphan_frame")
     expected = {
         faults.TF_STALE: "map_odom_flaky",
         faults.DECLARED_DRIFT: "urdf_drift",
         faults.QOS_MISMATCH: "edge_best_effort",
+        faults.FRAME_NO_TF: "edge_orphan_frame",
     }
     for fault in faults.FAULTS:
         profile = faults.profile_for(fault)

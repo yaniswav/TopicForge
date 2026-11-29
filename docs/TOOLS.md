@@ -290,7 +290,7 @@ None.
 | `sim_clock_published` | `boolean \| null` | no | Whether `/clock` had a publisher at the last graph read (stamps may be sim time); `None` in mock or unread. |
 | `payload_decoding` | `"disabled" \| "enabled"` | no | `disabled`: DDS user-topic payloads are not decoded. |
 | `payload_decoding_note` | `string \| null` | no | Reason for `payload_decoding`. |
-| `dds_security` | `"not_supported"` | no | DDS Security is not handled: protected endpoints and data are invisible. |
+| `dds_security` | `"not_supported"` | no | A TopicForge limit, not a robot fault: secured endpoints and data are invisible. |
 | `ros_security_enabled` | `boolean \| null` | no | `ROS_SECURITY_ENABLE` is `true`; `None` unless the ros2 CLI serves. |
 | `ros_security_strategy` | `"Enforce" \| "Permissive" \| null` | no | `ROS_SECURITY_STRATEGY` when set to a valid value. |
 | `ros_security_keystore_set` | `boolean \| null` | no | Whether a keystore variable is set (the path is never shown). |
@@ -319,6 +319,7 @@ ROS 2 graph only. Rebuild the TF tree from the transforms on `/tf_static` (latch
 | `source_frame` | `str \| null` | no | `null` | - | Frame name, e.g. `base_link`. Give `source_frame` and `target_frame` together to get the chain between them in `path`. |
 | `target_frame` | `str \| null` | no | `null` | - | See `source_frame`. |
 | `urdf_path` | `str \| null` | no | `null` | - | Server path of a `.urdf` file (no xacro, 1 MiB max) used instead of /robot_description; omit it to read that topic. |
+| `findings_only` | `bool` | no | `false` | - | Leave out `frames` for a short answer; counts and findings stay. |
 
 ### Output (top-level fields)
 
@@ -483,6 +484,7 @@ Return DDS participant lifecycle events (`discovered` / `lost`) from a recent wi
 | --- | --- | --- | --- | --- | --- |
 | `domain_id` | `int` | no | `0` | >= 0, <= 232 | Ignored: it does not switch domains and is only range-checked (0..232). The domain observed is the one joined at startup (`TOPICFORGE_DDS_DOMAIN_ID`), reported in the response `domain_id`; `note` flags a different non-zero value. |
 | `lookback_s` | `int` | no | `300` | >= 1, <= 86400 | Window in seconds, 1..86400, default 300. A larger window may hit the 200-event cap. |
+| `node` | `str \| null` | no | `null` | - | Keep only the events of this node (`/name`); `restarts_by_name` stays whole. |
 
 ### Output (top-level fields)
 

@@ -63,6 +63,7 @@ class Finding(BaseModel):
     suggested_fixes: list[SuggestedFix] = Field(
         description="QoS changes or read-only commands; text for a human, never applied."
     )
+    expected: bool = Field(default=False, description="Usual on a healthy robot; not a fault.")
 
 
 class SkippedCheck(BaseModel):

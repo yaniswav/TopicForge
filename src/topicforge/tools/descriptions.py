@@ -28,6 +28,10 @@ URDF_PATH_PARAM_DESC = (
     "Server path of a `.urdf` file (no xacro, 1 MiB max) used instead of /robot_description; "
     "omit it to read that topic."
 )
+EVENTS_NODE_PARAM_DESC = (
+    "Keep only the events of this node (`/name`); `restarts_by_name` stays whole."
+)
+FINDINGS_ONLY_PARAM_DESC = "Leave out `frames` for a short answer; counts and findings stay."
 
 PARAM_DIFF_ONLY_PARAM_DESC = (
     "With `params_file`: return only `param_diff` and its note; interfaces and parameters "

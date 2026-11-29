@@ -11,7 +11,7 @@ from topicforge import budget as call_budget
 from topicforge.adapters.base import AdapterError, AdapterName, EffectiveMode, MiddlewareAdapter
 from topicforge.adapters.common.bag_range import validate_range
 from topicforge.adapters.common.log_filter import LogFilter
-from topicforge.adapters.common.ros_discovery import cli_ghost_note
+from topicforge.adapters.common.ros_discovery import cli_ghost_note, is_sampler_node
 from topicforge.adapters.common.tf_tree import build_tf_report
 from topicforge.adapters.common.urdf import UrdfError, UrdfModel, parse_urdf
 from topicforge.constants import (
@@ -173,14 +173,19 @@ class Inspector:
         source_frame: str | None = None,
         target_frame: str | None = None,
         urdf_path: str | None = None,
+        findings_only: bool = False,
     ) -> TfReport:
         _validate_range("window_s", window_s, MIN_TF_WINDOW_S, MAX_TF_WINDOW_S)
         _validate_range("stale_after_s", stale_after_s, MIN_TF_STALE_AFTER_S, MAX_TF_STALE_AFTER_S)
         source, target = _validate_frame_pair(source_frame, target_frame)
-        file_path = None if urdf_path is None else validate_urdf_path(urdf_path)
+        # Agents pass the topic name here (v6, v7, v9) although the schema says to omit it.
+        topic = isinstance(urdf_path, str) and urdf_path.strip().lstrip("/") == _URDF_TOPIC.lstrip(
+            "/"
+        )
+        file_path = None if urdf_path is None or topic else validate_urdf_path(urdf_path)
         capture = self._adapter.capture_tf(float(window_s))
         urdf, urdf_note = self._read_urdf() if file_path is None else read_urdf_file(file_path)
-        return build_tf_report(
+        report = build_tf_report(
             capture,
             float(stale_after_s),
             source,
@@ -190,6 +195,11 @@ class Inspector:
             urdf=urdf,
             urdf_note=urdf_note,
         )
+        if not findings_only:
+            return report
+        cut = f"findings_only: the {report.frame_count} frames are left out of `frames`."
+        note = f"{report.note} {cut}" if report.note else cut
+        return report.model_copy(update={"frames": [], "note": note})
 
     def _read_urdf(self) -> tuple[UrdfModel | None, str | None]:
         """The URDF on `/robot_description` as `(model, None)`, else `(None, why)`; never raises.
@@ -377,7 +387,7 @@ class Inspector:
         if topic is not None:
             _validate_topic_name_dds(topic)
         self._await_dds()
-        return self._adapter.detect_qos_mismatches(topic)
+        return with_sampler_hint(self._adapter.detect_qos_mismatches(topic))
 
     def peek_dds_samples(self, topic: str, count: int | None = None) -> SampleResult:
         _validate_topic_name_dds(topic)
@@ -388,7 +398,7 @@ class Inspector:
         return self._adapter.peek_dds_samples(topic, min(n, MAX_SAMPLE_COUNT))
 
     def participant_events(
-        self, domain_id: int = 0, lookback_s: int | None = None
+        self, domain_id: int = 0, lookback_s: int | None = None, node: str | None = None
     ) -> ParticipantEventListing:
         _validate_dds_domain(domain_id)
         seconds = DEFAULT_LOOKBACK_SECONDS if lookback_s is None else lookback_s
@@ -400,10 +410,16 @@ class Inspector:
             events = with_event_ages(events, self._clock_ns())
         # The adapters keep a ring of MAX_PARTICIPANT_EVENTS: a full result may have lost older ones.
         full = len(events) >= MAX_PARTICIPANT_EVENTS
+        total = len(events)
+        if node is not None:
+            want = node.strip().strip("/")
+            if not want:
+                raise AdapterError("node must be a node name such as /path_planner")
+            events = [e for e in events if any(n.strip("/") == want for n in e.node_names)]
         return ParticipantEventListing(
             events=events,
             returned=len(events),
-            total=len(events),
+            total=total,
             truncated=full,
             domain_id=self._observed_domain(domain_id),
             mode_effective=self._adapter.effective_mode,
@@ -643,3 +659,16 @@ def _validate_bag_path(path: str) -> str:
     except (ValueError, OSError) as exc:
         raise AdapterError(f"path is not a valid filesystem path: {exc}") from exc
     return clean
+
+
+def with_sampler_hint(scan: MismatchScan) -> MismatchScan:
+    """Name TopicForge's own helper when a pair involves it: agents asked who it was."""
+    pairs = [*scan.reports, *scan.not_matched, *scan.matched]
+    nodes = {n for p in pairs for n in (p.reader_node, p.writer_node) if n}
+    if not any(is_sampler_node(n) for n in nodes):
+        return scan
+    hint = (
+        "/_topicforge_sampler_<pid> is TopicForge's short-lived sampling helper, not a robot "
+        "node: its endpoints come and go with sample_messages and get_image."
+    )
+    return scan.model_copy(update={"hints": [*scan.hints, hint]})
