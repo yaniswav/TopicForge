@@ -1837,7 +1837,7 @@ from 103,285 to 103,510 bytes.
 
 - `diagnose.findings[].expected` (bool, default `false`): `true` on a condition that is usual on
   a healthy robot and listed for completeness: topics with a subscriber and no publisher, topics
-  with a publisher and no subscriber, and a `/rosout` with no error line. Severity is unchanged.
+  with a publisher and no subscriber. Severity is unchanged.
 - `inspect_tf.findings_only` (bool, default `false`): `frames` is returned empty and `note` says
   how many frames were left out; counts, roots, findings, hints and the URDF fields stay.
 - `inspect_tf.hints` gains a sentence when `map`, `odom`, `earth` or `world` are in

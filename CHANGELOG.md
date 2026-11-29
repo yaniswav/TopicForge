@@ -15,7 +15,7 @@ Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section
 ### Added
 
 - `diagnose` findings carry `expected`: `true` for conditions that are usual on a healthy robot
-  (one-sided topics, a clean `/rosout`), so they are not read as faults.
+  (topics with only a publisher or only a subscriber), so they are not read as faults.
 - `inspect_tf` takes `findings_only` to leave out the per-frame list and keep the answer short.
 - Evaluation bench: a `frame_no_tf` scenario (`/scan_edge` stamped with a frame no transform
   reaches), so the `diagnose` finding for it keeps a test now that `healthy` is clean.

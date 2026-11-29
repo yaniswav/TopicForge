@@ -785,7 +785,6 @@ def check_logs(ctx: _Ctx) -> list[Finding]:
                     f"{window:g} s listened to (the budget cut the window)."
                 ),
                 _ev("sample_messages", "count", result.count),
-                expected=True,
             )
         ]
     out = []
