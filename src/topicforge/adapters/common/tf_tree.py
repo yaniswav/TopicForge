@@ -124,7 +124,8 @@ def build_tf_report(
         transform_count=len(edges),
         message_count=len(capture.static) + len(capture.dynamic),
         findings=findings,
-        hints=_hints(rtf, findings, bool(capture.dynamic), bool(frames)),
+        hints=_hints(rtf, findings, bool(capture.dynamic), bool(frames))
+        + _world_frames_hint(declared.extra),
         path=path,
         path_note=path_note,
         reference_ns=reference_ns,
@@ -162,6 +163,21 @@ def _declared(urdf: UrdfModel | None, urdf_note: str | None, frames: list[str]) 
     extra = frames_not_in_urdf(urdf, frames)
     findings = [_declared_finding(urdf, missing)] if missing else []
     return _Declared(missing, extra, findings, urdf_note)
+
+
+# REP 105 frames above the robot: never URDF links on a sound robot.
+_WORLD_FRAMES = frozenset({"map", "odom", "earth", "world"})
+
+
+def _world_frames_hint(extra: list[str]) -> list[str]:
+    """A hint that `map`/`odom` outside the URDF is normal: agents read the list as a fault."""
+    usual = [f for f in extra if f in _WORLD_FRAMES]
+    if not usual:
+        return []
+    return [
+        f"{', '.join(usual)} in frames_not_in_urdf is normal: odometry or localization "
+        "publishes them, not robot_state_publisher."
+    ]
 
 
 def _declared_finding(urdf: UrdfModel, missing: list[str]) -> TfFinding:

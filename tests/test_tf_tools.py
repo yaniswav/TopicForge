@@ -718,3 +718,18 @@ def test_composite_routes_the_parameter_read_to_the_ros_half() -> None:
     assert (
         CompositeAdapter(MockAdapter(), MockAdapter()).robot_description_parameter(1.0)[0] is None
     )
+
+
+def test_map_and_odom_outside_the_urdf_get_a_normal_hint() -> None:
+    report = Inspector(MockAdapter()).inspect_tf()
+    assert report.frames_not_in_urdf == ["map", "odom"]
+    assert any(h.startswith("map, odom in frames_not_in_urdf is normal") for h in report.hints)
+    assert report.urdf_note is None  # diagnose turns urdf_note into a finding: keep it quiet
+
+
+def test_findings_only_drops_the_frame_list_and_keeps_the_findings() -> None:
+    full = Inspector(MockAdapter()).inspect_tf()
+    short = Inspector(MockAdapter()).inspect_tf(findings_only=True)
+    assert full.frames and short.frames == []
+    assert short.frame_count == full.frame_count and short.findings == full.findings
+    assert f"the {full.frame_count} frames are left out" in (short.note or "")

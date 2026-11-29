@@ -157,6 +157,7 @@ def _finding(
     text: str,
     *evidence: Evidence,
     fixes: list[SuggestedFix] | None = None,
+    expected: bool = False,
 ) -> Finding:
     return Finding(
         severity=severity,
@@ -165,6 +166,7 @@ def _finding(
         text=text,
         evidence=list(evidence),
         suggested_fixes=list(fixes or []),
+        expected=expected,
     )
 
 
@@ -289,6 +291,7 @@ def check_topics(ctx: _Ctx) -> list[Finding]:
                 f"{len(waiting)} topic(s) have a subscriber and no publisher (normal for command "
                 f"inputs): {_names(waiting)}.",
                 _ev("list_topics", "publisher_count", f"0 on {_names(waiting, 4)}"),
+                expected=True,
             )
         )
     silent = [t.name for t in topics if t.publisher_count > 0 and t.subscriber_count == 0]
@@ -301,6 +304,7 @@ def check_topics(ctx: _Ctx) -> list[Finding]:
                 f"{len(silent)} topic(s) have a publisher and no subscriber (often normal): "
                 f"{_names(silent)}.",
                 _ev("list_topics", "subscriber_count", f"0 on {_names(silent, 4)}"),
+                expected=True,
             )
         )
     return out
@@ -781,6 +785,7 @@ def check_logs(ctx: _Ctx) -> list[Finding]:
                     f"{window:g} s listened to (the budget cut the window)."
                 ),
                 _ev("sample_messages", "count", result.count),
+                expected=True,
             )
         ]
     out = []

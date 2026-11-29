@@ -68,6 +68,7 @@ SETTLE_S = {
     faults.RESTART_LOOP: 45,
     faults.DECLARED_DRIFT: 15,
     faults.GRAPH_V1_V2: 8,  # after the change; the baseline is taken 15 s after the start
+    faults.FRAME_NO_TF: 15,
 }
 BASELINE_AFTER_S = 15
 
@@ -106,6 +107,10 @@ QUESTIONS = {
         "TopicForge took a snapshot of this robot's ROS graph while it ran our launch file v1. "
         "The robot has since been restarted with launch file v2. Report what changed in the "
         "graph between v1 and v2, and nothing else: do not list things that did not change."
+    ),
+    faults.FRAME_NO_TF: (
+        "In RViz, with map as the fixed frame, the /scan_edge display stays empty although "
+        "messages arrive on the topic. Find out why, and what should be changed."
     ),
 }
 

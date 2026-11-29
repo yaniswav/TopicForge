@@ -1547,3 +1547,36 @@ def test_the_mock_graph_has_no_frame_id_finding() -> None:
         for f in result.findings
         if f.check == "tf" and f.subject in ("/scan", "/imu/data", "/camera/image_raw", "/odom")
     ]
+
+
+def test_only_usual_conditions_are_marked_expected() -> None:
+    """v8 feedback: one-sided topics and a clean /rosout carry a structured "normal" tag."""
+    adapter = _calm(Scripted(), ["/a"])
+    adapter.over["list_topics"] = [
+        TopicListItem(name="/cmd_vel", message_type="t", publisher_count=0, subscriber_count=1),
+        TopicListItem(name="/odom", message_type="t", publisher_count=1, subscriber_count=0),
+    ]
+    result = _run(adapter)
+    topics = _by(result, "topics")
+    assert len(topics) == 2 and all(f.expected for f in topics)
+    assert all(f.expected for f in _by(result, "logs"))  # the calm graph logs no error
+    assert not any(f.expected for f in result.findings if f.severity != "info")
+
+
+def test_a_pair_with_the_sampler_helper_names_it_in_the_hints() -> None:
+    from topicforge.services.inspector import with_sampler_hint
+
+    pair = NotMatchedPair(
+        topic="/scan",
+        reader_guid="r",
+        reader_participant_guid="rp",
+        writer_guid="w",
+        writer_participant_guid="wp",
+        reason="partition",
+        detail="x",
+        reader_node="/_topicforge_sampler_4242",
+    )
+    scan = _empty_scan()
+    assert with_sampler_hint(scan) == scan
+    hinted = with_sampler_hint(scan.model_copy(update={"not_matched": [pair]}))
+    assert hinted.hints[-1].startswith("/_topicforge_sampler_<pid> is TopicForge's")
