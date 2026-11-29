@@ -843,3 +843,30 @@ The agents' feedback, in short:
 - `inspect_tf`: the default `stale_after_s` 2 with a 5 s window missed the stale edge on the first
   call (as in v6, v7).
 - `health_check` has many null fields.
+
+### Second pass on `e644140`
+
+After the first pass, `e644140` acted on its feedback: `diagnose` listens to `/rosout` for 10 s
+when it found a restart loop, `participant_events` takes `node`, `inspect_tf` accepts
+`urdf_path=/robot_description` as the topic and names frames that fall behind without being
+stale, and `detect_qos_mismatches` says first when nothing was compared (`docs/CONTRACT.md`
+9.34). `diagnose` alone on `restart_loop`, four runs: the `logs` warning with the cause each time
+(before: 2 of 4), in 26.3 to 30.7 s. The scenarios these changes touch were rerun with the same
+wrapper:
+
+| Scenario | Grade | Tool calls (broker) | Sequence |
+|---|---|---|---|
+| `restart_loop` | correct (loop, count 6 = truth at the first call, cause "costmap not received") | 2 | `diagnose`, `participant_events` (`node`) |
+| `tf_stale` | correct | 6 | `inspect_tf`, `diagnose`, `inspect_tf` (`window_s` 10), `list_nodes`, `get_topic_info`, `get_node_info` |
+| `declared_drift` | correct, no error | 2 | `get_node_info`, `inspect_tf(urdf_path=/robot_description, findings_only)` |
+| `healthy` | correct, no false alarm | 5 | `health_check`, `diagnose`, `inspect_tf`, `detect_qos_mismatches`, `list_nodes` |
+
+With these runs in place of the first pass for the same scenarios, the eight scenarios are all
+correct, with no false alarm. One restart_loop run was lost to the harness (the start script
+read the previous run's `READY`, the agent found an empty folder) and is not counted.
+
+- `tf_stale`: the first `inspect_tf` saw `map -> odom` fresh (age 0.0), so the new hint for
+  frames falling behind had nothing to name; the agent widened `window_s` itself.
+- New feedback: a `compared` flag on `detect_qos_mismatches` rather than a sentence; `path` null
+  without a reason under `findings_only`; `diagnose` on `restart_loop` uses most of its 30 s
+  default budget.
