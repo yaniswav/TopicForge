@@ -1829,3 +1829,22 @@ No schema change, no new tool. One parameter description changes, so `tools/list
 - `inspect_tf.urdf_path`: the description ends with `omit it to read that topic`
   (`/robot_description`). Agents in v6 and v7 passed the topic name as a path and asked for the
   hint in the schema, not only in the refusal.
+
+### 9.34 Evaluation v8 follow-ups (0.11.3)
+
+Additive only: one optional output field, one optional input, runtime text. `tools/list` grows
+from 103,285 to 103,510 bytes.
+
+- `diagnose.findings[].expected` (bool, default `false`): `true` on a condition that is usual on
+  a healthy robot and listed for completeness: topics with a subscriber and no publisher, topics
+  with a publisher and no subscriber, and a `/rosout` with no error line. Severity is unchanged.
+- `inspect_tf.findings_only` (bool, default `false`): `frames` is returned empty and `note` says
+  how many frames were left out; counts, roots, findings, hints and the URDF fields stay.
+- `inspect_tf.hints` gains a sentence when `map`, `odom`, `earth` or `world` are in
+  `frames_not_in_urdf` (normal: odometry or localization publishes them). `urdf_note` is
+  unchanged, so `diagnose` gains no finding from it.
+- `detect_qos_mismatches.hints` gains a sentence when a pair involves a
+  `/_topicforge_sampler_<pid>` node, naming it as TopicForge's sampling helper.
+- `get_node_info` with `param_diff_only`: the note also says that the empty interface lists do
+  not mean the node has none, and that live-only parameter names are in `param_diff_summary`.
+- `health_check.dds_security`: description only (a TopicForge limit, not a robot fault).

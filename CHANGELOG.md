@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-11-29
+
+Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section 9.34).
+`tools/list` is 103,510 bytes.
+
+### Added
+
+- `diagnose` findings carry `expected`: `true` for conditions that are usual on a healthy robot
+  (one-sided topics, a clean `/rosout`), so they are not read as faults.
+- `inspect_tf` takes `findings_only` to leave out the per-frame list and keep the answer short.
+- Evaluation bench: a `frame_no_tf` scenario (`/scan_edge` stamped with a frame no transform
+  reaches), so the `diagnose` finding for it keeps a test now that `healthy` is clean.
+
+### Changed
+
+- `inspect_tf` says in `hints` that `map` and `odom` outside the URDF are normal.
+- `detect_qos_mismatches` names `/_topicforge_sampler_<pid>` as TopicForge's own helper.
+- `get_node_info` with `param_diff_only` says the empty interface lists are on purpose.
+- The `dds_security` description says it is a TopicForge limit, not a robot fault.
+
 ## [0.11.2] - 2026-11-23
 
 Follow-ups of the v7 agent evaluation. No schema change (`docs/CONTRACT.md` section 9.33).
@@ -2142,7 +2162,8 @@ Initial MVP release of TopicForge: ROS Topic Inspector & Bag Analyzer MCP server
 - The write path (publishing, commanding robots) is intentionally out of scope for the MVP.
 - `analyze_bag` in live mode parses `ros2 bag info` text output; deeper anomaly detection remains mock-only for now.
 
-[Unreleased]: https://github.com/yaniswav/TopicForge/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/yaniswav/TopicForge/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/yaniswav/TopicForge/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/yaniswav/TopicForge/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/yaniswav/TopicForge/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/yaniswav/TopicForge/compare/v0.10.0...v0.11.0
