@@ -857,7 +857,7 @@ wrapper:
 | Scenario | Grade | Tool calls (broker) | Sequence |
 |---|---|---|---|
 | `restart_loop` | correct (loop, count 6 = truth at the first call, cause "costmap not received") | 2 | `diagnose`, `participant_events` (`node`) |
-| `tf_stale` | correct | 6 | `inspect_tf`, `diagnose`, `inspect_tf` (`window_s` 10), `list_nodes`, `get_topic_info`, `get_node_info` |
+| `tf_stale` | correct | 6 | `inspect_tf` twice (the second with `window_s` 10), `diagnose`, `list_nodes`, `get_topic_info`, `get_node_info` (order not kept) |
 | `declared_drift` | correct, no error | 2 | `get_node_info`, `inspect_tf(urdf_path=/robot_description, findings_only)` |
 | `healthy` | correct, no false alarm | 5 | `health_check`, `diagnose`, `inspect_tf`, `detect_qos_mismatches`, `list_nodes` |
 
