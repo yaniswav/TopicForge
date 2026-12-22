@@ -200,6 +200,22 @@ def _participant(name: str, guid: str, status: str = "active") -> ParticipantInf
     )
 
 
+def _successive(name: str, count: int, every_s: float = 5.0) -> list[ParticipantInfo]:
+    """`count` lives of one name, each started as the one before ended; `g0` is the newest."""
+    newest = time.time_ns() - 5 * _NS
+    step = int(every_s * _NS)
+    return [
+        _participant(name, f"g{i}", "left" if i else "active").model_copy(
+            update={
+                "first_seen_ns": newest - i * step,
+                "last_seen_ns": newest - (i - 1) * step if i else time.time_ns(),
+                "lost_ns": newest - (i - 1) * step if i else None,
+            }
+        )
+        for i in range(count)
+    ]
+
+
 # ---- a sound graph ----------------------------------------------------------------------
 
 
@@ -371,9 +387,7 @@ def test_a_near_homonym_topic_hint_is_a_warning() -> None:
 @pytest.mark.parametrize(("lives", "severity"), [(3, "critical"), (2, "warning")])
 def test_restarts_are_a_loop_at_three_lives_and_a_warning_at_two(lives: int, severity: str) -> None:
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [
-        _participant("x", f"g{i}", "left" if i < lives - 1 else "active") for i in range(lives)
-    ]
+    adapter.over["list_participants"] = _successive("x", lives)
     found = _by(_run(adapter), "dds")
     assert [(f.severity, f.subject) for f in found] == [(severity, "/x")]
 
@@ -514,8 +528,8 @@ def test_a_node_missing_from_the_graph_is_a_skip_for_that_node_not_for_the_check
     assert result.checks_skipped == []  # /a and /b were still read: the check partly ran
     assert "responsiveness" in result.checks_run
     assert "did not run" not in result.verdict
-    info = [f for f in _by(result, "responsiveness", "info") if "could not be read" in f.text]
-    assert len(info) == 1 and "/ghost" in info[0].text
+    found = [f for f in _by(result, "responsiveness", "warning") if "could not be read" in f.text]
+    assert [f.subject for f in found] == ["/ghost"]
     assert result.critical_count == 0
 
 
@@ -617,7 +631,7 @@ def test_a_name_with_an_active_participant_never_left_and_did_not_come_back() ->
 
 def test_the_restart_evidence_names_the_window_not_the_all_time_field() -> None:
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     found = [f for f in _by(_run(adapter), "dds") if f.severity == "critical"]
     assert len(found) == 1
     ev = found[0].evidence[0]
@@ -683,7 +697,9 @@ def test_recent_departures_still_count_and_a_fresh_loss_event_ties_an_old_guid_i
     adapter = _calm(Scripted())
     adapter.over["list_participants"] = [
         _participant("x", "g0", "left").model_copy(update=stale),
-        _participant("x", "g1", "left").model_copy(update=stale),
+        _participant("x", "g1", "left").model_copy(
+            update=stale | {"first_seen_ns": now - 50 * _NS}
+        ),
         _participant("x", "g2"),
     ]
     adapter.over["participant_events"] = [
@@ -691,11 +707,11 @@ def test_recent_departures_still_count_and_a_fresh_loss_event_ties_an_old_guid_i
             guid=g,
             event_type="lost",
             vendor="cyclone",
-            timestamp_ns=now,
+            timestamp_ns=now - ago * _NS,
             domain_id=0,
             time_source="observed_local",
         )
-        for g in ("g0", "g1")
+        for g, ago in (("g0", 60), ("g1", 20))
     ]
     found = [f for f in _by(_run(adapter), "dds") if f.severity != "info"]
     assert [(f.severity, f.subject) for f in found] == [("critical", "/x")]
@@ -987,7 +1003,8 @@ def test_the_mock_diagnosis_is_derived_from_the_fixtures() -> None:
     assert {("tf", name) for name in missing} <= warned
     assert ("tf", "map->odom") in warned
     logged = {
-        "/" + str(sample.payload["name"]).replace(".", "/")
+        # `nav_planner.costmap` is a child logger of `/nav_planner`
+        "/" + str(sample.payload["name"]).split(".")[0]
         for sample in inspector.sample_messages("/rosout", 50, min_log_level="error").samples
     }
     assert {subject for check, subject in warned if check == "logs"} == logged
@@ -1109,11 +1126,11 @@ def _restarting(lives: int, ago_s: int, every_s: int = 1, sample: Any = None) ->
     adapter = _calm(Scripted())
     if sample is not None:
         adapter.over["sample_messages"] = sample
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(lives)]
+    adapter.over["list_participants"] = _successive("x", lives)
     adapter.over["participant_events"] = [
         _event(f"g{i}", base - i * every_s * _NS)
         for i in range(lives)  # g0 is the newest
-    ]
+    ] + [_event(f"g{i}", base - (i - 1) * every_s * _NS, "lost") for i in range(1, lives)]
     return DiagnoseService(
         Inspector(adapter),
         HealthService(_SETTINGS, adapter),
@@ -1146,19 +1163,21 @@ def test_one_restart_gets_no_trend_sentence() -> None:
 
 
 def test_a_discovery_burst_of_a_fresh_server_is_not_a_pace() -> None:
-    found = _by(_restarting(3, 5, every_s=0).diagnose(), "dds", "critical")
-    assert "restarting" not in found[0].text and "last start" not in found[0].text
+    from topicforge.services.diagnose import _restart_trend
+
+    assert _restart_trend("x", {"x": [_NS, _NS, _NS]}, 5 * _NS) == ""
 
 
 def test_the_trend_prefers_the_local_clock_over_a_remote_stamp() -> None:
     base = time.time_ns()
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     adapter.over["participant_events"] = [
-        _event(f"g{i}", base + 9000 * _NS).model_copy(
-            update={"observed_ns": base - (200 + i) * _NS}
+        _event(f"g{i}", base + 9000 * _NS, kind).model_copy(
+            update={"observed_ns": base - (200 + i - (kind == "lost")) * _NS}
         )
         for i in range(3)
+        for kind in (("discovered", "lost") if i else ("discovered",))
     ]
     service = DiagnoseService(
         Inspector(adapter),
@@ -1172,7 +1191,7 @@ def test_the_trend_prefers_the_local_clock_over_a_remote_stamp() -> None:
 
 def test_a_restart_with_no_event_timestamp_gets_no_trend_sentence() -> None:
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     found = _by(_run(adapter), "dds", "critical")
     assert "restarting" not in found[0].text and "last start" not in found[0].text
 
@@ -1184,17 +1203,128 @@ def test_a_lost_event_does_not_count_as_a_start() -> None:
     assert "last start" not in _by(_run(adapter), "dds", "warning")[0].text
 
 
-def test_lives_keeps_the_largest_count_of_the_two_views() -> None:
-    from topicforge.models import NameLifecycle
-    from topicforge.services.diagnose import _lives
+# Shapes measured on a live bus (Jazzy, Fast DDS and Cyclone, 2026-12-22): seconds, start and end.
+@pytest.mark.parametrize(
+    ("spans", "now", "restarts", "active", "recent"),
+    [
+        ([(0, None), (0, None), (0.1, None)], 40, 0, 3, False),  # three copies side by side
+        ([(0, 50), (0, 50), (0.1, 50)], 55, 0, 0, False),  # the same, stopped together
+        ([(0, 5), (0, 5), (0.1, 5)], 8, 0, 0, False),  # short-lived copies
+        ([(0, None), (100, None)], 200, 0, 2, False),  # a second copy launched by hand, still there
+        ([(0, 50), (0, 50), (0, 50), (60, None), (60, None), (60, None)], 70, 1, 3, False),
+        ([(0, 5), (7, 12), (13, None)], 18, 2, 1, False),  # exits, then comes back
+        ([(0, 0.4), (0.5, 0.9), (1.0, None)], 2, 2, 1, False),  # a loop faster than the spread
+        ([(0, None), (7, None), (13, None)], 18, 0, 3, True),  # SIGKILL on Fast: no lease ran out
+        ([(0, 26), (7, None), (13, None), (19, None), (26, None)], 30, 4, 4, True),  # then one did
+        ([(0, 290), (400, None)], 700, 0, 1, False),  # ended before the window (cut at 400)
+        ([(500, None), (500, None), (500, None)], 9000, 0, 3, False),  # up for hours
+    ],
+)
+def test_a_restart_takes_over_from_a_copy_that_ended(
+    spans: list[tuple[float, float | None]], now: float, restarts: int, active: int, recent: bool
+) -> None:
+    from topicforge.services.diagnose import _Carrier, _name_use
 
-    by_node = {"/a": 2, "b": 5, "/c": 1}
-    by_name = {
-        "a": NameLifecycle(lives=4, departures=3),  # name view larger: wins
-        "/b": NameLifecycle(lives=2, departures=1),  # node view larger: wins
-        "d": NameLifecycle(lives=3, departures=2),  # only in one view
-    }
-    assert _lives(by_node, by_name) == {"a": 4, "b": 5, "c": 1, "d": 3}
+    carriers = [_Carrier(int(a * _NS), None if b is None else int(b * _NS)) for a, b in spans]
+    use = _name_use(carriers, int((now - 300) * _NS), int(now * _NS))
+    assert (use.restarts, use.active, use.recent_start) == (restarts, active, recent)
+
+
+def test_copies_of_a_node_are_reported_as_copies_not_as_a_restart_loop() -> None:
+    adapter = _calm(Scripted())
+    old = {"first_seen_ns": time.time_ns() - 7200 * _NS}
+    adapter.over["list_participants"] = [
+        _participant("x", f"g{i}").model_copy(update=old) for i in range(3)
+    ]
+    found = _by(_run(adapter), "dds")
+    assert [(f.severity, f.subject) for f in found] == [("warning", "/x")]
+    assert "3 active participants" in found[0].text and "restart" not in found[0].text
+
+    bare = [p.model_copy(update={"node_names": []}) for p in adapter.over["list_participants"]]
+    adapter.over["list_participants"] = bare  # replicas of a plain DDS application
+    assert [f.severity for f in _by(_run(adapter, scope="dds"), "dds")] == ["info"]
+
+
+def test_a_killed_loop_with_no_lease_run_out_yet_names_both_causes() -> None:
+    now = time.time_ns()
+    adapter = _calm(Scripted())
+    adapter.over["list_participants"] = [
+        _participant("x", f"g{i}").model_copy(update={"first_seen_ns": now - (4 + 6 * i) * _NS})
+        for i in range(3)
+    ]
+    found = _by(_run(adapter), "dds", "warning")
+    assert "several copies" in found[0].text and "killed process that restarted" in found[0].text
+
+
+def test_participants_evicted_from_the_table_still_count_through_their_events() -> None:
+    now = time.time_ns()
+    adapter = _calm(Scripted())
+    adapter.over["list_participants"] = [_participant("x", "g9")]
+    adapter.over["participant_events"] = [
+        _event(guid, now - ago * _NS, kind).model_copy(update={"name": "x"})
+        for guid, ago, kind in (
+            ("g7", 50, "discovered"),
+            ("g7", 40, "lost"),
+            ("g8", 39, "discovered"),
+            ("g8", 20, "lost"),
+        )
+    ]
+    assert "restarted at least 2 times" in _by(_run(adapter), "dds", "critical")[0].text
+
+
+def test_a_named_node_absent_from_the_graph_is_a_warning_about_that_node(tmp_path: Any) -> None:
+    adapter = _calm(Scripted(), ["/a", "/b"])
+
+    def read(node: str, timeout_s: float = 8.0) -> NodeInfo:
+        if node == "/ghost":
+            raise AdapterError("Node '/ghost' is not on the ROS 2 graph.")
+        return node_fixtures.mock_node_info("/lidar_driver")
+
+    adapter.get_node_info = read  # type: ignore[method-assign]
+    result = _run(adapter, node="/ghost", params_file=_yaml(tmp_path, _LIDAR_FILE))
+    found = _by(result, "responsiveness", "warning")
+    assert [f.subject for f in found] == ["/ghost"]
+    assert "params_file was not compared" in found[0].text
+    assert "no critical or warning" not in result.verdict
+
+
+def _error_lines(names: list[str]) -> Any:
+    from topicforge.models import MessageSample, SampleResult
+
+    samples = [
+        MessageSample(
+            topic="/rosout",
+            message_type="rcl_interfaces/msg/Log",
+            timestamp_ns=i,
+            stamp_source="none",
+            payload={"name": n, "msg": "boom"},
+        )
+        for i, n in enumerate(names)
+    ]
+
+    def sample(topic: str, count: int, **kwargs: Any) -> SampleResult:
+        return _no_logs(topic, count).model_copy(
+            update={"samples": samples if topic == "/rosout" else [], "count": len(samples)}
+        )
+
+    return sample
+
+
+def test_a_child_logger_error_belongs_to_its_node() -> None:
+    adapter = _calm(Scripted())
+    adapter.over["sample_messages"] = _error_lines(
+        ["nav.planner", "nav.planner.costmap", "other.x"]
+    )
+    found = _by(_run(adapter, scope="logs", node="/nav/planner"), "logs", "warning")
+    assert [f.subject for f in found] == ["/nav/planner", "/other/x"]
+    assert "logged 2 error" in found[0].text
+
+
+def test_a_full_log_read_says_its_counts_are_floors() -> None:
+    adapter = _calm(Scripted())
+    adapter.over["sample_messages"] = _error_lines(["spammer"] * 50)
+    text = _by(_run(adapter, scope="logs"), "logs", "warning")[0].text
+    assert "logged at least 50 error" in text and "may be missing" in text
 
 
 def test_a_shortened_named_read_that_reports_no_budget_is_a_skip_not_a_silence() -> None:
@@ -1211,7 +1341,7 @@ def test_a_shortened_named_read_that_reports_no_budget_is_a_skip_not_a_silence()
 def test_the_non_qos_fixes_are_read_only_and_pass_the_forbidden_verb_rule() -> None:
     adapter = _calm(Scripted(), ["/a", "/b"])
     del adapter.over["capture_tf"], adapter.over["sample_messages"]  # mock TF and mock logs
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     adapter.param_status["/b"] = "timeout"
     result = _run(adapter, node="/b")
     by_check: dict[str, list[Finding]] = {}
@@ -1320,7 +1450,7 @@ def test_a_tf_report_without_frames_says_why_in_one_info() -> None:
 def test_the_topicforge_cli_participant_is_not_a_life_of_any_node() -> None:
     cli = _participant("x", "g9").model_copy(update={"is_topicforge_cli": True})
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [_participant("x", "g0"), _participant("x", "g1"), cli]
+    adapter.over["list_participants"] = [*_successive("x", 2), cli]
     found = _by(_run(adapter), "dds", "warning")
     assert [f.subject for f in found] == ["/x"] and "2 lives seen" in found[0].text
 
@@ -1379,13 +1509,13 @@ def _loop_fixes(adapter: Scripted) -> list[str]:
 
 def test_a_restart_loop_of_a_ros_node_suggests_reading_rosout() -> None:
     adapter = _calm(Scripted())
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     assert _loop_fixes(adapter) == ["ros2 topic echo /rosout"]
 
 
 def test_a_restart_loop_of_a_non_ros_participant_suggests_no_rosout_command() -> None:
     adapter = _calm(Scripted())
-    bare = [_participant("x", f"g{i}").model_copy(update={"node_names": []}) for i in range(3)]
+    bare = [p.model_copy(update={"node_names": []}) for p in _successive("x", 3)]
     adapter.over["list_participants"] = bare
     adapter.over["participant_events"] = [
         _event(f"g{i}", time.time_ns() - i * _NS).model_copy(update={"name": "x"}) for i in range(3)
@@ -1396,7 +1526,7 @@ def test_a_restart_loop_of_a_non_ros_participant_suggests_no_rosout_command() ->
 def test_a_restart_loop_without_a_ros2_cli_suggests_no_rosout_command() -> None:
     adapter = _calm(Scripted())
     adapter.name = "cyclone"  # type: ignore[assignment]  # DDS only: no ros2 CLI
-    adapter.over["list_participants"] = [_participant("x", f"g{i}") for i in range(3)]
+    adapter.over["list_participants"] = _successive("x", 3)
     result = _run(adapter, scope="dds")
     found = _by(result, "dds", "critical")
     assert [f.subject for f in found] == ["/x"]
@@ -1408,7 +1538,7 @@ def test_a_loop_still_going_says_its_count_is_as_of_the_sweep() -> None:
     going = _by(_restarting(7, 5, every_s=6).diagnose(), "dds", "critical")[0].text
     assert "restarted at least 6 times in the last 300 s (7 lives seen" in going
     assert "may differ on a later call" in going
-    over = _by(_restarting(7, 400, every_s=6).diagnose(), "dds", "critical")[0].text
+    over = _by(_restarting(7, 200, every_s=6).diagnose(), "dds", "critical")[0].text
     assert "may differ on a later call" not in over
 
 

@@ -7,6 +7,7 @@ import pytest
 from topicforge.adapters.common.urdf import (
     MAX_URDF_CHARS,
     UrdfError,
+    canonical_urdf,
     declared_frames_missing,
     frame_in_urdf,
     frames_not_in_urdf,
@@ -106,3 +107,9 @@ def test_missing_and_extra_frames_follow_the_exact_or_prefix_rule() -> None:
     assert declared_frames_missing(model, frames) == ["gripper_link"]
     assert frames_not_in_urdf(model, frames) == ["map", "odom"]
     assert declared_frames_missing(model, ["ns/base_link", "ns/shoulder", "ns/gripper_link"]) == []
+
+
+def test_a_description_nested_too_deeply_is_a_urdf_error_when_canonicalised() -> None:
+    text = '<robot name="r"><link name="a"/>' + "<x>" * 5000 + "</x>" * 5000 + "</robot>"
+    with pytest.raises(UrdfError, match="nested too deeply"):
+        canonical_urdf(text)

@@ -178,7 +178,8 @@ def peek_bag_samples(
         samples=samples,
         mode_effective=mode_effective,  # type: ignore[arg-type]
         note=note,
-        rate=_bag_rate(samples),
+        # The matches of a filter are not how the topic delivered.
+        rate=_bag_rate(samples) if log_filter is None else None,
     )
 
 
@@ -202,16 +203,22 @@ _METADATA_START_NS = re.compile(r"starting_time:\s*nanoseconds_since_epoch:\s*(\
 
 
 def _metadata_start_ns(path: Path) -> int | None:
-    """`starting_time` of the rosbag2 `metadata.yaml` next to `path`, `None` when absent."""
-    meta = (path if path.is_dir() else path.parent) / "metadata.yaml"
+    """`starting_time` of the `metadata.yaml` of the bag directory `path`, `None` when absent."""
+    if not path.is_dir():  # one file of a split bag does not start where the bag starts
+        return None
+    meta = path / "metadata.yaml"
     if meta.is_file() and (m := _METADATA_START_NS.search(meta.read_text(errors="replace"))):
-        return int(m.group(1))
+        return _reader_start_ns(int(m.group(1)))
     return None
+
+
+# What `rosbags` and rosbag2 report as the start of a bag that holds no message.
+_NO_START_NS = 2**63 - 1
 
 
 def _reader_start_ns(start: Any) -> int | None:
     """A reader's `start_time` as ns; 0 is a valid start (sim time), a non-int is not."""
-    if isinstance(start, bool) or not isinstance(start, int) or start < 0:
+    if isinstance(start, bool) or not isinstance(start, int) or not 0 <= start < _NO_START_NS:
         return None
     return start
 
@@ -434,6 +441,8 @@ def _peek_with_rosbags(
         message_type = getattr(connections[0], "msgtype", "<unknown>")
         if log_filter is not None:
             require_log_topic(topic, message_type)
+        if _reader_start_ns(reader.start_time) is None:
+            return [], "The bag holds no message."
         whole = needs_whole_arrays(message_type)
         assumed = _lacks_embedded_definitions(reader)
         bag_start = int(reader.start_time)

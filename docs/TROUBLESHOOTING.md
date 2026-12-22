@@ -26,13 +26,13 @@ If `ros2` is missing, source the setup file in the parent shell before launching
 
 ## "DDS observability only"
 
-You called a ROS2 graph or bag tool (`list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `inspect_tf`, `graph_diff`, `sample_messages`, `analyze_bag`, `peek_bag_samples`) but only a DDS adapter is active in this process. The composite adapter, which serves both halves, only engages when both the `ros2` CLI and the chosen DDS backend come up.
+You called a ROS2 graph tool (`list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `inspect_tf`, `graph_diff`, `sample_messages`, `get_image`) but only a DDS adapter is active in this process. The composite adapter, which serves both halves, only engages when both the `ros2` CLI and the chosen DDS backend come up.
 
 1. Confirm `ros2 --help` works in the shell that spawns TopicForge (source `/opt/ros/<distro>/setup.bash`, or `call C:\dev\ros2_humble\local_setup.bat` on native Windows).
 2. Re-run with `TOPICFORGE_MODE=live` and your existing `TOPICFORGE_DDS_BACKEND`.
 3. Check `health_check`: `ros_backend` should be `"ros2_cli"` and `dds_backend` your vendor.
 
-If you want a DDS-only deployment, the message is expected: you use the six DDS tools (`list_participants`, `detect_qos_mismatches`, `peek_dds_samples`, `participant_events`, `topic_metrics`, `list_endpoints`), and the nine tools listed above raise it; `diagnose` still runs and lists its ROS 2 checks as skipped. For offline work use `TOPICFORGE_MODE=mock`. The opposite error, "DDS module is not active: ...", ends with the cause: the backend was not selected (`TOPICFORGE_DDS_BACKEND` is `mock`, the default, which means no DDS backend; set it to `cyclone` even when the binding is installed), the binding is not installed, or it is installed but the adapter failed to start (the server log has the error). `health_check` shows the same text as `dds_inactive_note`.
+If you want a DDS-only deployment, the message is expected: you use the six DDS tools (`list_participants`, `detect_qos_mismatches`, `peek_dds_samples`, `participant_events`, `topic_metrics`, `list_endpoints`), and the eight tools listed above raise it; `diagnose` still runs and lists its ROS 2 checks as skipped; `analyze_bag` and `peek_bag_samples` still read bag files. For demo fixtures use `TOPICFORGE_MODE=mock`. The opposite error, "DDS module is not active: ...", ends with the cause: the backend was not selected (`TOPICFORGE_DDS_BACKEND` is `mock`, the default, which means no DDS backend; set it to `cyclone` even when the binding is installed), the binding is not installed, or it is installed but the adapter failed to start (the server log has the error). `health_check` shows the same text as `dds_inactive_note`.
 
 ## "rosbags"
 

@@ -9,8 +9,9 @@ Time. Every age is measured on the transforms' own header stamps against the
 newest `/tf` stamp of the capture, so it is correct on sim time and needs no
 wall clock. A frame is stale when its newest transform trails that reference by
 more than `stale_after_s`, or, for an edge with a steady rate, by more than ten of its
-periods (at least 1 s). The wall arrival time gives the second rate
-(`observed_frequency_hz`) and, against the stamps, the real-time factor.
+periods (at least 1 s), provided it has also stopped arriving for that long on the wall
+clock. The wall arrival time also gives the second rate (`observed_frequency_hz`) and,
+against the stamps, the real-time factor.
 """
 
 from __future__ import annotations
@@ -87,6 +88,7 @@ def build_tf_report(
     """
     edges = _group_edges(capture)
     reference_ns = max((s.stamp_ns for s in capture.dynamic), default=None)
+    last_arrival_ns = max((s.received_ns for s in capture.dynamic), default=0)
     parents_of: dict[str, list[_Edge]] = defaultdict(list)
     for edge in edges.values():
         parents_of[edge.child].append(edge)
@@ -95,7 +97,9 @@ def build_tf_report(
     names = {e.parent for e in edges.values()} | set(parents_of)
     roots = sorted(names - set(parents_of))
     frames = [
-        _frame(n, chosen.get(n), parents_of.get(n, []), reference_ns, stale_after_s)
+        _frame(
+            n, chosen.get(n), parents_of.get(n, []), reference_ns, last_arrival_ns, stale_after_s
+        )
         for n in sorted(names)
     ]
     findings = [
@@ -304,6 +308,7 @@ def _frame(
     edge: _Edge | None,
     group: list[_Edge],
     reference_ns: int | None,
+    last_arrival_ns: int,
     stale_after_s: float,
 ) -> TfFrame:
     if edge is None:
@@ -323,6 +328,16 @@ def _frame(
     if last_dynamic is not None and reference_ns is not None:
         age = round(max(reference_ns - last_dynamic, 0) / _NS, 3)
     sim_rate = _rate(edge.dynamic, "stamp_ns")
+    wall_rate = _rate(edge.dynamic, "received_ns")
+    stale = False
+    if age is not None:
+        limit = _stale_limit(stale_after_s, sim_rate, len(edge.dynamic))
+        stale = age > limit
+        if stale and age <= stale_after_s:
+            # A post-dated transform elsewhere inflates `age`: under the short limit the
+            # edge must also have stopped arriving, on the wall clock.
+            gap = (last_arrival_ns - max(s.received_ns for s in edge.dynamic)) / _NS
+            stale = gap > _stale_limit(stale_after_s, wall_rate, len(edge.dynamic))
     return TfFrame(
         name=name,
         parent=edge.parent,
@@ -330,8 +345,8 @@ def _frame(
         message_count=edge.count,
         last_stamp_ns=edge.last_stamp_ns,
         age_s=age,
-        stale=age is not None and age > _stale_limit(stale_after_s, sim_rate, len(edge.dynamic)),
-        observed_frequency_hz=_rate(edge.dynamic, "received_ns"),
+        stale=stale,
+        observed_frequency_hz=wall_rate,
         sim_frequency_hz=sim_rate,
     )
 

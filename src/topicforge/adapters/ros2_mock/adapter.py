@@ -199,13 +199,17 @@ class MockAdapter:
         )
         if range_text:
             notes.append(range_text)
+        if not everything:
+            notes.append(
+                "Mock: no sample fixture for this topic; this says nothing about a real bag."
+            )
         return SampleResult(
             topic=topic,
             count=len(samples),
             samples=samples,
             mode_effective="mock",
             note=" ".join(notes) or None,
-            rate=fixtures.mock_bag_rate(samples),
+            rate=fixtures.mock_bag_rate(samples) if log_filter is None else None,
         )
 
     def list_participants(self, domain_id: int = 0) -> list[ParticipantInfo]:

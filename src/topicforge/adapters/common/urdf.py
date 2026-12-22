@@ -78,7 +78,10 @@ def canonical_urdf(text: str) -> str:
     Raises `UrdfError` like `parse_urdf`. Two texts with the same canonical form describe the
     same robot, so a hash of it changes only when the model does.
     """
-    return _canonical(_root(text))
+    try:
+        return _canonical(_root(text))
+    except RecursionError as exc:
+        raise UrdfError("the robot description is nested too deeply") from exc
 
 
 def _canonical(element: ET.Element) -> str:

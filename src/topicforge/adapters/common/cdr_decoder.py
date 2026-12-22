@@ -74,7 +74,9 @@ def _is_dunder(name: str) -> bool:
 def _raw_field_names(sample: Any) -> list[str]:
     fields = getattr(sample, "__dataclass_fields__", None)
     if fields:
-        return list(fields)
+        # rosbags lists message constants as `ClassVar`, which it imports only for type
+        # checkers, so `dataclasses` counts them as fields.
+        return [n for n, f in fields.items() if "ClassVar" not in str(getattr(f, "type", ""))]
     fields = getattr(sample, "__fields__", None)
     if fields:
         return list(fields)

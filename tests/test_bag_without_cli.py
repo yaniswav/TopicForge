@@ -6,14 +6,16 @@ the sdist; the omnisim comparison skips where the recorded fixture is left out.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
-from tests.bag_builder import BASE, Series, periodic, write_bag
+from tests.bag_builder import BASE, NS, Series, periodic, write_bag
 from topicforge.adapters.base import AdapterError
 from topicforge.adapters.common import bag_read
 from topicforge.adapters.common.bag_container import describe_container
+from topicforge.adapters.common.log_filter import LogFilter
 from topicforge.adapters.ros2_live import Ros2CliAdapter
 from topicforge.adapters.ros2_live.parsers import parse_bag_info
 from topicforge.adapters.ros2_mock import MockAdapter
@@ -266,3 +268,52 @@ def test_graph_diff_of_two_real_bags_is_live(tmp_path: Path) -> None:
     two = write_bag(tmp_path / "two", _series()[:1])
     diff = Inspector(factory.build_adapter(_settings("auto"))).graph_diff(str(one), str(two))
     assert diff.mode_effective == "live" and diff.removed_count == 1
+
+
+@pytest.mark.parametrize("storage", ["sqlite3", "mcap"])
+def test_an_empty_bag_has_no_start_and_peeks_empty(tmp_path: Path, storage: str) -> None:
+    bag = write_bag(tmp_path / "empty", [Series("/chatter", "string", [])], storage=storage)
+    analysis = bag_read.analyze_bag_file(str(bag))
+    assert analysis.start_ns is None and analysis.message_count == 0
+    assert bag_read.read_start_ns(bag) is None
+    result = bag_read.peek_bag_samples(str(bag), "/chatter", 5, start_s=1.0)
+    assert result.count == 0
+    assert result.note is not None and "no message" in result.note
+
+
+def test_a_filtered_peek_has_no_rate(tmp_path: Path) -> None:
+    from rosbags.rosbag2 import Writer
+    from rosbags.typesys import Stores, get_typestore
+
+    store = get_typestore(Stores.ROS2_HUMBLE)
+    log = store.types["rcl_interfaces/msg/Log"]
+    time_type = store.types["builtin_interfaces/msg/Time"]
+    with Writer(tmp_path / "rosout", version=Writer.VERSION_LATEST) as writer:
+        conn = writer.add_connection("/rosout", log.__msgtype__, typestore=store)
+        for i in range(10):
+            level = 40 if i in (0, 9) else 20
+            message = log(time_type(i, 0), level, "n", "m", "f", "fn", 1)
+            writer.write(conn, i * NS, store.serialize_cdr(message, log.__msgtype__))
+    bag = str(tmp_path / "rosout")
+    assert bag_read.peek_bag_samples(bag, "/rosout", 50).rate is not None
+    filtered = bag_read.peek_bag_samples(bag, "/rosout", 50, log_filter=LogFilter.of("error", None))
+    assert filtered.count == 2 and filtered.rate is None
+
+
+def test_start_ns_of_one_file_of_a_split_bag_is_that_files_start(tmp_path: Path) -> None:
+    bag = write_bag(
+        tmp_path / "split",
+        [Series("/chatter", "string", [9000 * NS])],
+        storage="sqlite3",
+    )
+    metadata = bag / "metadata.yaml"
+    metadata.write_text(
+        re.sub(
+            r"(starting_time:\s*nanoseconds_since_epoch:\s*)\d+",
+            rf"\g<1>{5000 * NS}",
+            metadata.read_text(),
+        )
+    )
+    single = next(bag.glob("*.db3"))
+    assert bag_read.read_start_ns(single) == 9000 * NS
+    assert bag_read.read_start_ns(bag) == 5000 * NS

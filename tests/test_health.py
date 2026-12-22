@@ -365,3 +365,12 @@ def test_the_mock_report_says_nothing_about_security(monkeypatch: pytest.MonkeyP
     report = HealthService(_settings(), MockAdapter()).report()
     assert report.ros_security_enabled is None and report.ros_security_note is None
     assert report.dds_security == "not_supported"
+
+
+def test_payload_decoding_follows_the_dds_decode_flag() -> None:
+    adapter = _adapter("cyclone")
+    adapter.dds_decode_enabled = True  # type: ignore[attr-defined]
+    on = HealthService(_settings(), adapter).report()
+    assert (on.dds_decode, on.payload_decoding, on.payload_decoding_note) == (True, "enabled", None)
+    off = HealthService(_settings(), _adapter("cyclone")).report()
+    assert off.payload_decoding == "disabled" and off.payload_decoding_note

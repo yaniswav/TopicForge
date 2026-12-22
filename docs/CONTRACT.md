@@ -943,7 +943,8 @@ topics"). An unknown level or an empty node is an error too.
   the `note` says `scan stopped after X s / N messages, K matches so far: narrow start_s/end_s
   or the filter`.
 - `BagAnalysis.start_ns: int | None` (default `null`): record time of the first message, read
-  from `metadata.yaml` (`starting_time`) or the `rosbags` reader; `null` only when unreadable.
+  from `metadata.yaml` (`starting_time`) or the `rosbags` reader; `null` when unreadable or when the
+  bag holds no message. For one file of a split bag it is that file's own first message.
   A bag that starts at 0 (sim time) reports `0`.
 
 **Adapter protocol.** `MiddlewareAdapter.sample_messages` gains keyword arguments
@@ -1278,7 +1279,7 @@ Additive. `tools/list` grows by 467 bytes, to 97,315 (measured like `test_tool_l
   participant reads and writes it with one QoS, about N x N matched pairs); `topic` can still
   name it. Orphan topics that no near name explains are folded into one hint per side.
 - `TfFrame.stale` is also true for an edge with a steady rate (5 transforms or more) silent for
-  over ten of its periods, at least 1 s, even under `stale_after_s`. The finding text says which
+  over ten of its periods, at least 1 s, even under `stale_after_s`, if it also stopped arriving for as long (0.11.4). The finding text says which
   limit applied.
 - `restarts_by_name` leaves out the name `/` (the ROS 2 enclave every node shares on Fast DDS);
   those participants are counted in `restarts_note`, which points to `restarts_by_node`.
@@ -1349,10 +1350,10 @@ answer `busy` meanwhile, `health_check` does not. The internal deadline is
 | `environment` | - | - | mock mode; SROS2 enabled. A missing backend is a `checks_skipped` entry |
 | `nodes` | - | a duplicated name; no node on a live graph | lifecycle nodes (state not read) |
 | `topics` | - | - | subscribers without a publisher, one finding (normal for command inputs such as `/cmd_vel`); publishers without a subscriber, one finding (`/rosout` and `/parameter_events` left out) |
-| `dds` | an `incompatible` QoS pair; a pair that never matches (partition, type name); a node with 3 or more lives in the window | a `risky` pair; a near-homonym topic hint; a node with 2 lives | participants that left; no endpoint visible |
+| `dds` | an `incompatible` QoS pair; a pair that never matches (partition, type name); a name that restarted 2 times or more in the window (0.11.4: 9.35) | a `risky` pair; a near-homonym topic hint; a name that restarted once; several active copies of a node (0.11.4) | participants that left; no endpoint visible |
 | `tf` | - | `stale`, `two_parents`, `cycle`, `static_and_dynamic`; a URDF link with no frame | several roots; `urdf_note`; a window cut by the budget |
 | `logs` | - | one per node that logged an `error` or `fatal` line (the newest line quoted) | no such line |
-| `responsiveness` | the node named in `node` did not answer a parameter read in 6 s | another node did not answer in 3 s (the text says to confirm with `get_node_info(node, timeout_s=8)`) | nodes the budget did not reach, named |
+| `responsiveness` | the node named in `node` did not answer a parameter read in 6 s | another node did not answer in 3 s (the text says to confirm with `get_node_info(node, timeout_s=8)`) ; the node named in `node` is not on the graph (0.11.4) | nodes the budget did not reach, named |
 
 `responsiveness` runs last, as the budget sink: nodes in the order named, lifecycle, then by name
 (`_ros2cli_*` left out), 3 s each while the budget lasts. A writer without a reader is never above
@@ -1859,3 +1860,33 @@ from 103,285 to 103,671 bytes.
 - `diagnose`: the `logs` check listens 10 s instead of 5 s when the `dds` check found a restart
   loop; restart texts read "N lives seen, each a new participant" instead of "N participants
   carried its name".
+
+### 9.35 Defect fixes from the 0.11.3 review (0.11.4)
+
+No schema changes shape. Values and texts that were wrong are corrected:
+
+- `diagnose`, restarts: a restart is a participant that took over from another one of the same
+  name, which ended first or, killed, had not timed out yet (30 s allowed). Copies that run side
+  by side are not restarts: they give one `dds` finding, `warning` for a ROS node (`info` when the
+  `nodes` check already reports the duplicate name, and for a plain DDS participant). When a copy
+  started a moment ago and none has ended, the text names both causes, because a killed Fast DDS
+  process stays listed for about 20 s. `restarts_by_name` and `restarts_by_node` (section 9.2)
+  still count distinct GUIDs.
+- `diagnose(node=...)`: a named node that cannot be read has its own finding with `subject`, a
+  `warning` when it is not on the graph and an `info` otherwise, and it says when `params_file`
+  was not compared.
+- `diagnose`, `logs`: a child logger (`nav_planner.costmap`) is filed under its node; when the
+  50-line cap is reached the counts read "at least".
+- `graph_diff`: a topic with `counts_unknown` has no count in the snapshot, so it is no longer a
+  change to or from 0; `not_compared` gains a `counts` entry naming such topics.
+- `inspect_tf`: a post-dated transform no longer makes another live edge `stale` under the short
+  limit. The call is an error when both echo processes fail, instead of an empty tree.
+- `health_check.payload_decoding` is `enabled`, with a null note, under `TOPICFORGE_DDS_DECODE=on`.
+- `topic_metrics`: on a builtin topic `observed_frequency_hz` is the rate of the peeks, whatever
+  the number of entities each returned; `declared_frequency_hz` is found for every accepted form
+  of the topic name.
+- `peek_bag_samples`: `rate` is `null` under a log filter; payloads no longer list the constants of
+  the message type as fields; an empty bag gives no sample and a note.
+- `get_node_info` and `diagnose` with a `params_file` holding a value that does not fit its YAML
+  type (`2024-13-01`), or merge keys that expand past the cap: a note instead of a bare error.
+- `peek_bag_samples` description: it needs no `ros2` CLI (section 9.25), as it already behaved.

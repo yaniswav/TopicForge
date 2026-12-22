@@ -274,3 +274,20 @@ def test_iter_field_names_skips_dunder_markers() -> None:
 
     msg = make_dataclass("Msg", [("x", int), ("__msgtype__", str)])(x=1, __msgtype__="a/msg/B")
     assert iter_field_names(msg) == ["x"]
+
+
+def test_iter_field_names_leaves_out_rosbags_message_constants() -> None:
+    typesys = pytest.importorskip("rosbags.typesys")
+    store = typesys.get_typestore(typesys.Stores.ROS2_HUMBLE)
+    log = store.types["rcl_interfaces/msg/Log"]
+    time_type = store.types["builtin_interfaces/msg/Time"]
+    message = log(time_type(0, 0), 20, "n", "m", "f", "fn", 1)
+    assert iter_field_names(message) == [
+        "stamp",
+        "level",
+        "name",
+        "msg",
+        "file",
+        "function",
+        "line",
+    ]

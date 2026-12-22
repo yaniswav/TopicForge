@@ -75,16 +75,16 @@ Order of checks per reader/writer pair: Partition first (wildcards `*` and `?` o
 
 ## 4. Composite adapter and backend selection
 
-When `ros2` is on PATH and a DDS backend starts, TopicForge builds both a `Ros2CliAdapter` and the DDS adapter behind a `CompositeAdapter`: the nine `ros2` CLI tools (`list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `inspect_tf`, `graph_diff`, `diagnose`, `sample_messages`, `analyze_bag`) go to the CLI and the six DDS tools to the DDS backend; `peek_bag_samples` goes to the ROS half but runs no `ros2` process. An explicit DDS backend (`cyclone`, `auto`) is honoured in every mode except `mock`, including on a host without `ros2`.
+When `ros2` is on PATH and a DDS backend starts, TopicForge builds both a `Ros2CliAdapter` and the DDS adapter behind a `CompositeAdapter`: the ten ROS 2 tools (`list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `inspect_tf`, `graph_diff`, `diagnose`, `sample_messages`, `get_image`, `analyze_bag`) go to the ROS half and the six DDS tools to the DDS backend; `peek_bag_samples` goes to the ROS half but runs no `ros2` process. An explicit DDS backend (`cyclone`, `auto`) is honoured in every mode except `mock`, including on a host without `ros2`.
 
 | `TOPICFORGE_MODE` | `TOPICFORGE_DDS_BACKEND` | `ros2` on PATH | Active adapter | ROS2 graph and bag tools | DDS tools |
 | --- | --- | --- | --- | --- | --- |
 | `mock` | any | any | `MockAdapter` | fixtures | fixtures |
 | `live` / `auto` | `mock` (default) | yes | `Ros2CliAdapter` | CLI | raise "DDS module is not active" |
 | `live` / `auto` | `cyclone` / `auto` | yes | `CompositeAdapter` | CLI | real binding |
-| `live` / `auto` | `cyclone` / `auto` | no | the DDS adapter alone | raise "DDS observability only" | real binding |
+| `live` / `auto` | `cyclone` / `auto` | no | the DDS adapter alone | graph tools raise "DDS observability only"; bag tools read the file | real binding |
 | `live` / `auto` | `cyclone`, binding missing or participant fails | any | `Ros2CliAdapter` if `ros2` is on PATH, else `MockAdapter` | CLI, or fixtures | raise, or fixtures |
-| `live` / `auto` | `mock` | no | `MockAdapter` | fixtures | fixtures |
+| `live` / `auto` | `mock` | no | `MockAdapter` | fixtures; bag tools read an existing file | fixtures |
 
 A DDS problem never prevents startup: the server logs a warning naming the cause and keeps going. Only an invalid or removed configuration value stops it. `health_check` reports what was actually built: `mode` (can differ from `requested_mode`), `ros_backend` (`ros2_cli`, `mock`, `none`) and `dds_backend` (`cyclone`, `mock`, `none`; `fast` is still in the schema but never emitted).
 

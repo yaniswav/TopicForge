@@ -120,7 +120,11 @@ def build_live_snapshot(adapter: MiddlewareAdapter, now_ns: int) -> GraphSnapsho
     after_cli = any((now_ns - ns) / 1e9 < RECENT_CLI_S for _, ns in recent_spawns())
     nodes = adapter.list_nodes()
     topics = {
-        t.name: TopicState(t.message_type, t.publisher_count, t.subscriber_count)
+        t.name: TopicState(
+            t.message_type,
+            None if t.counts_unknown else t.publisher_count,
+            None if t.counts_unknown else t.subscriber_count,
+        )
         for t in adapter.list_topics()
     }
     qos, truncated = _writer_qos(adapter)

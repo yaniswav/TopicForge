@@ -749,3 +749,22 @@ def test_a_frame_falling_behind_under_the_threshold_gets_a_hint() -> None:
     (hint,) = _quiet_frames_hint(frames, 2.0)  # type: ignore[arg-type]
     assert "odom (1 s)" in hint and "base_link" not in hint and "tool" not in hint
     assert _quiet_frames_hint(frames[1:3], 2.0) == []  # type: ignore[arg-type]
+
+
+def test_both_echoes_exiting_with_an_error_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = EchoRun(exit_code=1, stderr_tail="ros2: error: boom", started_ns=0, ended_ns=NS)
+    echo = FakeEcho({"/tf_static": bad, "/tf": bad})
+    with pytest.raises(AdapterError, match=r"Could not read the TF topics.*tf_static.*boom"):
+        _capture(monkeypatch, echo, {"/tf_static": _info("/tf_static", 1), "/tf": _info("/tf", 1)})
+
+
+def test_a_failed_static_echo_reports_the_cli_error_not_the_publisher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad = EchoRun(exit_code=1, stderr_tail="rmw failed", started_ns=0, ended_ns=NS)
+    echo = FakeEcho({"/tf_static": bad, "/tf": _run()})
+    cap = _capture(
+        monkeypatch, echo, {"/tf_static": _info("/tf_static", 1), "/tf": _info("/tf", 1)}
+    )
+    assert any("tf_static" in n and "rmw failed" in n for n in cap.notes)
+    assert not any("publishers delivered" in n for n in cap.notes)

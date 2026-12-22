@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-22
+
+Defects found by a review of 0.11.3. No new feature, no schema change (`docs/CONTRACT.md`
+section 9.35). `tools/list` is 103,610 bytes.
+
+### Fixed
+
+- `diagnose` reported copies of a node running side by side as a critical restart loop. A restart
+  now needs a participant that took over from another; copies are reported as copies.
+- `diagnose(node=...)` gave a clear verdict for a node that is not on the graph. It is now a
+  warning about that node.
+- `diagnose` files the errors of a child logger under its node, and says when the 50-line cap may
+  hide the errors of other nodes.
+- `graph_diff` reported publisher and subscriber counts it could not read as a change to 0.
+- `inspect_tf` could call a live frame stale when another publisher post-dates its transforms, and
+  returned an empty tree when both `ros2 topic echo` processes failed.
+- `health_check` said payload decoding was disabled with `TOPICFORGE_DDS_DECODE=on`.
+- `get_node_info` and `diagnose` failed without a reason on a `params_file` with an invalid date
+  or tag; nested merge keys are now bounded.
+- `topic_metrics` overstated the rate on builtin topics, and missed the declared Deadline for a
+  topic named `scan` or `/scan`.
+- `analyze_bag` and `peek_bag_samples`: start time of an empty bag and of one file of a split bag,
+  message constants listed as fields, a rate computed on filtered log lines only.
+- `graph_diff` failed without a reason on a robot description nested too deeply.
+- Documentation: what works without ROS 2 (DDS and bag tools; fixtures need
+  `TOPICFORGE_MODE=mock`), `.env.example` is a reference and is not loaded, walkthrough outputs.
+- Bench: `compare.py` could pass while some tool calls had returned an error.
+
 ## [0.11.3] - 2026-12-22
 
 Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section 9.34).

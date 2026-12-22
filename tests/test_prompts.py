@@ -73,7 +73,8 @@ def test_prompts_name_only_real_tools_and_stay_read_only() -> None:
         return [(await app.get_prompt(n, {})).messages[0].content.text for n in sorted(PROMPTS)]
 
     for text in asyncio.run(run()):
-        named = {w for w in re.findall(r"`([a-z_]+)`", text) if w in tools or w.endswith("_bag")}
+        verbs = "list|get|sample|peek|detect|analyze|inspect|publish|call"
+        named = set(re.findall(rf"`((?:{verbs})_[a-z_]+)", text))
         assert named <= tools
         assert "nothing here publishes" in text or "they only read" in text.lower()
         assert text.isascii()

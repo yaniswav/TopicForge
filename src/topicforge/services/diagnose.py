@@ -39,7 +39,6 @@ from topicforge.models import (
     Finding,
     HealthReport,
     MismatchScan,
-    NameLifecycle,
     NodeInfo,
     NotMatchedPair,
     ParticipantEvent,
@@ -104,6 +103,7 @@ _NAMED_NODE_READ_S = 6.0
 _EVENT_LOOKBACK_S = 300
 _NS_PER_S = 1_000_000_000
 _STILL_RESTARTING_S = 60  # a node discovered this recently is taken to be still restarting
+_LEASE_S = 30  # a killed process stays listed up to its DDS lease: Cyclone 10 s, Fast 20 s
 _MIN_START_SPREAD_S = 2  # starts closer together than this are one discovery burst
 _MAX_PARAM_DIFFS = 5  # differing parameters named in one finding
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_./~-]+")  # what may go unquoted into a command
@@ -132,6 +132,7 @@ class _Ctx:
     plan: tuple[str, ...]
     report: HealthReport | None = None
     nodes: list[str] | None = None
+    duplicates: frozenset[str] = frozenset()  # names the nodes check warned about
     topics: list[TopicListItem] | None = None  # set by the topics check, read by the TF check
     tf_report: TfReport | None = None  # a complete TF capture, for the frame_id pass
     lifecycle: frozenset[str] = frozenset()
@@ -227,6 +228,7 @@ def check_nodes(ctx: _Ctx) -> list[Finding]:
     """Duplicate names, an empty live graph, lifecycle nodes."""
     listing = ctx.inspector.list_nodes()
     ctx.nodes = [n.full_name for n in listing.nodes]
+    ctx.duplicates = frozenset(listing.duplicates)
     ctx.lifecycle = frozenset(n.full_name for n in listing.nodes if n.lifecycle)
     out = [
         _finding(
@@ -318,14 +320,16 @@ def check_dds(ctx: _Ctx) -> list[Finding]:
     events = ctx.inspector.participant_events(0, _EVENT_LOOKBACK_S)
     parts = ctx.inspector.list_participants(0)
     out = _qos_findings(scan, ctx)
-    recent = _recent_node_lives(
-        parts.participants, events.events, ctx.wall_ns() - _EVENT_LOOKBACK_S * _NS_PER_S
-    )
-    lives = _lives(recent, events.restarts_by_name)
+    now_ns = ctx.wall_ns()
+    carriers, named_nodes = _carriers(parts.participants, events.events)
+    cutoff_ns = now_ns - _EVENT_LOOKBACK_S * _NS_PER_S
+    uses = {name: _name_use(c.values(), cutoff_ns, now_ns) for name, c in carriers.items()}
+    lives = {name: use.restarts + 1 for name, use in uses.items()}
     starts = _discovery_times(parts.participants, events.events)
     cli_up = ctx.report is None or ctx.report.ros_backend != "none"
-    ros_nodes = {n.lstrip("/") for n in recent} | {n.lstrip("/") for n in ctx.nodes or ()}
-    out += _restart_findings(lives, starts, ctx.wall_ns(), ros_nodes if cli_up else frozenset())
+    ros_nodes = named_nodes | {n.lstrip("/") for n in ctx.nodes or ()}
+    out += _restart_findings(lives, starts, now_ns, ros_nodes if cli_up else frozenset())
+    out += _copies_findings(uses, ros_nodes - {n.lstrip("/") for n in ctx.duplicates})
     ctx.restart_loop = any(count >= 3 for count in lives.values())
     left = [
         (p.node_names[0] if p.node_names else (p.name or p.guid[:8]))
@@ -445,41 +449,98 @@ def _qos_findings(scan: MismatchScan, ctx: _Ctx) -> list[Finding]:
     return out
 
 
-def _recent_node_lives(
-    participants: list[ParticipantInfo], events: list[ParticipantEvent], cutoff_ns: int
-) -> dict[str, int]:
-    """Lives per ROS node name inside the lookback window, from the participant table.
+@dataclass
+class _Carrier:
+    """One participant that carried a name: local start and end times (end `None`: still active)."""
 
-    A participant is a life of its node when it is active, was seen since `cutoff_ns`, has a
-    discovery or loss event in the window. Participants that left before the window (an old
-    relaunch), or left with no timestamp and no event in it, are history, not a restart loop.
+    start_ns: int
+    end_ns: int | None
+
+
+@dataclass(frozen=True)
+class _NameUse:
+    """How a name was used in the window: restarts seen, and copies active at the same time."""
+
+    restarts: int
+    active: int
+    recent_start: bool  # a copy started a moment ago: an older one may be a killed process
+
+
+def _carriers(
+    participants: list[ParticipantInfo], events: list[ParticipantEvent]
+) -> tuple[dict[str, dict[str, _Carrier]], set[str]]:
+    """Participants per name (node or participant name, no leading slash), and the node names.
+
+    Times are local observations. The events also cover participants evicted from the table.
     """
-    in_window = {e.guid for e in events}
-    guids: dict[str, set[str]] = {}
-    for p in participants:
-        if p.is_topicforge_cli:
+    starts: dict[str, int] = {}
+    ends: dict[str, int] = {}
+    for e in events:
+        at = e.timestamp_ns if e.observed_ns is None else e.observed_ns
+        if e.event_type == "discovered":
+            starts[e.guid] = min(at, starts.get(e.guid, at))
+        else:
+            ends[e.guid] = max(at, ends.get(e.guid, at))
+    by_name: dict[str, dict[str, _Carrier]] = {}
+    node_names: set[str] = set()
+    listed = {p.guid for p in participants}
+    gone = [e for e in events if e.guid not in listed]
+    for row in (*participants, *gone):
+        if row.is_topicforge_cli:
             continue
-        recent = (
-            p.status == "active"
-            or p.guid in in_window
-            or (p.last_seen_ns is not None and p.last_seen_ns >= cutoff_ns)
-        )
-        if recent:
-            for node in p.node_names:
-                guids.setdefault(node, set()).add(p.guid)
-    return {node: len(found) for node, found in guids.items()}
+        node_names |= {n.lstrip("/") for n in row.node_names}
+        start = starts.get(row.guid)
+        end = ends.get(row.guid)
+        if isinstance(row, ParticipantInfo):
+            start = row.first_seen_ns if start is None else start
+            if row.status != "left":
+                end = None
+            elif end is None:
+                end = row.last_seen_ns if row.lost_ns is None else row.lost_ns
+            if row.status == "left" and end is None:
+                continue
+        if start is None:
+            continue
+        for name in {n.lstrip("/") for n in (*row.node_names, row.name) if n}:
+            if name:  # `/` is the enclave every ROS 2 participant shares
+                by_name.setdefault(name, {})[row.guid] = _Carrier(start, end)
+    return by_name, node_names
 
 
-def _lives(by_node: dict[str, int], by_name: Mapping[str, NameLifecycle]) -> dict[str, int]:
-    """Lives per participant or node name; the largest count wins when both views have one."""
-    lives: dict[str, int] = {}
-    for name, count in by_node.items():
-        key = name.lstrip("/")
-        lives[key] = max(lives.get(key, 0), count)
-    for name, life in by_name.items():
-        key = name.lstrip("/")
-        lives[key] = max(lives.get(key, 0), life.lives)
-    return lives
+def _name_use(carriers: Collection[_Carrier], cutoff_ns: int, now_ns: int) -> _NameUse:
+    """Restarts of one name, told apart from copies that run side by side.
+
+    A restart is a participant that took over from another one: it started after that one ended,
+    or clearly later while that one, killed, had not timed out yet (`_LEASE_S`). Copies launched
+    together, or that live on next to each other, took over from nobody. Killed processes still
+    listed as active count only once one take-over is certain.
+    """
+    ordered = sorted(carriers, key=lambda c: c.start_ns)
+    spread, lease = _MIN_START_SPREAD_S * _NS_PER_S, _LEASE_S * _NS_PER_S
+    certain: set[int] = set()
+    likely: set[int] = set()
+    for i, old in enumerate(ordered):
+        if old.end_ns is not None and old.end_ns < cutoff_ns:
+            continue  # an old relaunch is history
+        for j in range(i + 1, len(ordered)):
+            start = ordered[j].start_ns
+            if start < cutoff_ns:
+                continue
+            later = start - old.start_ns >= spread
+            if old.end_ns is None:
+                if later:
+                    if now_ns - start <= lease:
+                        likely.add(j)
+                    break
+            elif start >= old.end_ns or (later and old.end_ns <= start + lease):
+                certain.add(j)
+                break
+    active = [c for c in ordered if c.end_ns is None]
+    return _NameUse(
+        restarts=len(certain | likely) if certain else 0,
+        active=len(active),
+        recent_start=bool(likely),
+    )
 
 
 def _discovery_times(
@@ -530,7 +591,7 @@ def _restart_findings(
     now_ns: int,
     log_nodes: Collection[str] = (),
 ) -> list[Finding]:
-    """One finding per name carried by several participants.
+    """One finding per name that restarted.
 
     The `/rosout` command is offered only for a name in `log_nodes`: a ROS node, with a `ros2`
     CLI to run it. A bare DDS participant logs nothing there, and without the CLI the line
@@ -573,6 +634,32 @@ def _restart_findings(
             )
         )
     return out
+
+
+def _copies_findings(uses: Mapping[str, _NameUse], warn_on: Collection[str]) -> list[Finding]:
+    """One finding per name that several participants carry at once without a restart.
+
+    A warning for the names in `warn_on` (ROS nodes the `nodes` check has not reported already);
+    an info for the others: replicas of a plain DDS application often share a name on purpose.
+    """
+    return [
+        _finding(
+            "warning" if name in warn_on else "info",
+            "dds",
+            f"/{name}",
+            f"{use.active} active participants carry the name /{name} and none is seen to replace "
+            "another: several copies run at the same time."
+            + (
+                " One started a moment ago, so it can also be a killed process that restarted: the "
+                f"old one stays listed for up to about 20 s. Call again in {_LEASE_S} s to tell."
+                if use.recent_start
+                else ""
+            ),
+            _ev("list_participants", f"active participants of /{name}", use.active),
+        )
+        for name, use in sorted(uses.items())
+        if use.active >= 2 and use.restarts == 0
+    ]
 
 
 _TF_WARNING_KINDS = (
@@ -763,6 +850,14 @@ def _tf_fix(kind: str, frames: list[str]) -> list[SuggestedFix]:
     )
 
 
+def _logging_node(logger: str, known: Collection[str]) -> str:
+    """The node a logger belongs to: `nav.costmap` is a child logger of `/nav` when it exists."""
+    if logger.startswith("/") or not logger:
+        return logger
+    owners = [n for n in known if f"{logger}.".startswith(n.lstrip("/").replace("/", ".") + ".")]
+    return max(owners, key=len) if owners else "/" + logger.replace(".", "/")
+
+
 def check_logs(ctx: _Ctx) -> list[Finding]:
     """One warning per node that logged an error or fatal line while `/rosout` was listened to."""
     # The live adapter listens for the timeout less its own stop reserve out of what is left.
@@ -771,9 +866,11 @@ def check_logs(ctx: _Ctx) -> list[Finding]:
     result = ctx.inspector.sample_messages(
         "/rosout", _LOG_COUNT, timeout_s=listen, min_log_level="error"
     )
+    known = {*(ctx.nodes or ()), *([ctx.node] if ctx.node else [])}
+    capped = len(result.samples) >= _LOG_COUNT
     latest: dict[str, tuple[int, str]] = {}
     for sample in result.samples:  # oldest first: the last line of a node is its newest
-        name = str(sample.payload.get("name") or "")
+        name = _logging_node(str(sample.payload.get("name") or ""), known)
         count = latest.get(name, (0, ""))[0] + 1
         latest[name] = (count, str(sample.payload.get("msg") or ""))
     if not latest:
@@ -792,15 +889,20 @@ def check_logs(ctx: _Ctx) -> list[Finding]:
             )
         ]
     out = []
-    for name, (count, msg) in sorted(latest.items()):
-        subject = name if name.startswith("/") or not name else "/" + name.replace(".", "/")
+    for subject, (count, msg) in sorted(latest.items()):
         out.append(
             _finding(
                 "warning",
                 "logs",
                 subject or None,
-                f"{subject or 'A node'} logged {count} error or fatal line(s) on /rosout; "
-                f"latest: {msg[:160]}",
+                f"{subject or 'A node'} logged {'at least ' if capped else ''}{count} error or "
+                f"fatal line(s) on /rosout; latest: {msg[:160]}"
+                + (
+                    f" (Only the newest {_LOG_COUNT} lines were read: errors of other nodes may "
+                    "be missing.)"
+                    if capped
+                    else ""
+                ),
                 _ev("sample_messages", "samples[].payload.msg", msg),
                 fixes=_read_fix(
                     "ros2 topic echo /rosout",
@@ -866,6 +968,20 @@ def check_responsiveness(ctx: _Ctx) -> list[Finding]:
         raise AdapterError(f"no node could be read: {unreadable[0][0]}: {unreadable[0][1]}")
     if candidates and not answered:
         raise AdapterError("no node could be read: the call budget ran out before any answer")
+    missing = next((why for name, why in unreadable if name == ctx.node), None)
+    if ctx.node is not None and missing is not None:
+        unreadable = [(name, why) for name, why in unreadable if name != ctx.node]
+        absent = ctx.nodes is not None and ctx.node not in ctx.nodes
+        out.append(
+            _finding(
+                "warning" if absent else "info",
+                "responsiveness",
+                ctx.node,
+                f"{ctx.node} could not be read, so it is not judged: {missing[:300]}"
+                + (" params_file was not compared." if ctx.params_file is not None else ""),
+                _ev("get_node_info", "error", missing),
+            )
+        )
     if unreadable:
         names = [n for n, _ in unreadable]
         out.append(

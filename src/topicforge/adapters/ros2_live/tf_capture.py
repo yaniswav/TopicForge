@@ -219,12 +219,26 @@ def _finish_static(
         return [], 0
     samples, dropped = _decode(run, time.monotonic() + _PARSE_GRACE_S)
     got = len(run.documents) + run.oversized
-    if got < job.expected:
+    failed = _exit_failure("/tf_static", run)
+    if failed:
+        notes.append(failed)
+        failures.append(failed)
+    elif got < job.expected:
         notes.append(
             f"{got} of {job.expected} /tf_static publishers delivered their latched "
             "message: some static frames may be missing."
         )
     return samples, dropped
+
+
+def _exit_failure(topic: str, run: EchoRun) -> str | None:
+    """Message for an echo that ended with an error before giving any document, else `None`."""
+    if run.documents or run.exit_code in (None, 0):
+        return None
+    return (
+        f"`ros2 topic echo {topic}` exited early (exit {run.exit_code}): "
+        f"{run.stderr_tail or 'no stderr'}."
+    )
 
 
 def _dynamic_pass(
@@ -259,11 +273,10 @@ def _dynamic_pass(
         deadline_s=wait,
         max_document_chars=max_chars,
     )
-    if not run.documents and run.exit_code not in (None, 0):
-        notes.append(
-            f"`ros2 topic echo /tf` exited early (exit {run.exit_code}): "
-            f"{run.stderr_tail or 'no stderr'}."
-        )
+    failed = _exit_failure("/tf", run)
+    if failed:
+        notes.append(failed)
+        failures.append(failed)
     samples, dropped = _decode(run, time.monotonic() + _PARSE_GRACE_S)
     actual = max(run.ended_ns - run.started_ns, 0) / 1_000_000_000
     return samples, dropped, len(run.documents) >= MAX_TF_DOCS, round(actual, 3)
