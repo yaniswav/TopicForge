@@ -1177,7 +1177,7 @@ wheels = [
 
 [[package]]
 name = "topicforge"
-version = "0.11.2"
+version = "0.11.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cyclonedds", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
@@ -1186,14 +1186,14 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rosbags" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/53/f9/fee2ca8884294e83866894bb2ed55ec1fda99d258541e47da61e4b34b787/topicforge-0.11.2.tar.gz", hash = "sha256:a920e67c3b1f9883786e88340390eb82edcb1cda4d862eb14b24f00d11da4ec1", size = 844299, upload-time = "2026-11-23T12:23:54.546Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/29/f2f872f7aa90b0bd46c4ca26c820d0761570a0ccbcea5d63befa4e7f22f4/topicforge-0.11.3.tar.gz", hash = "sha256:544512376873cde41924c0253f475b3e96747c3303df584edf0f46ae1087ee22", size = 849407, upload-time = "2026-12-22T10:49:02.794Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/6c/e05016aaf84148cb380663918648a0eeeeb2e63a86ef21376c7aadb6f4b8/topicforge-0.11.2-py3-none-any.whl", hash = "sha256:7e284a56c54f15e00c4f3165c5dd2960e54ecf0998c303e86d99cb2d3b0f75d3", size = 338951, upload-time = "2026-11-23T12:23:52.823Z" },
+    { url = "https://files.pythonhosted.org/packages/75/a8/c19bab7feddf9fd6d62305a9d6375275162043eb59f434ce8c2fcbe010d3/topicforge-0.11.3-py3-none-any.whl", hash = "sha256:ff38365fdcd4d6576ca43d4adca5d49557ed97270f5996193eaed99f758a9052", size = 340388, upload-time = "2026-12-22T10:49:01.353Z" },
 ]
 
 [[package]]
 name = "topicforge-claude-plugin"
-version = "0.11.2"
+version = "0.11.3"
 source = { virtual = "." }
 dependencies = [
     { name = "pillow" },
@@ -1203,7 +1203,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pillow", specifier = "==12.3.0" },
-    { name = "topicforge", specifier = "==0.11.2" },
+    { name = "topicforge", specifier = "==0.11.3" },
 ]
 
 [[package]]
