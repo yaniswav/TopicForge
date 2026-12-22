@@ -106,7 +106,7 @@ def _platform(
     ("system", "machine", "python"),
     [
         ("Linux", "x86_64", (3, 12)),
-        ("Windows", "AMD64", (3, 13)),
+        ("Windows", "AMD64", (3, 14)),
         ("Darwin", "arm64", (3, 11)),
         ("Darwin", "x86_64", (3, 10)),
     ],
@@ -125,8 +125,8 @@ def test_wheel_platforms_get_the_plain_install_hint(
     ("system", "machine", "python", "label"),
     [
         ("Linux", "aarch64", (3, 12), "linux-aarch64"),
-        ("Linux", "x86_64", (3, 14), "Python 3.14"),
-        ("Linux", "aarch64", (3, 14), "linux-aarch64 / Python 3.14"),
+        ("Linux", "x86_64", (3, 15), "Python 3.15"),
+        ("Linux", "aarch64", (3, 15), "linux-aarch64 / Python 3.15"),
         ("Windows", "ARM64", (3, 12), "windows-arm64"),
     ],
 )

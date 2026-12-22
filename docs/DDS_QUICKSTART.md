@@ -30,7 +30,7 @@ pip install topicforge
 TOPICFORGE_DDS_BACKEND=cyclone python -m topicforge
 ```
 
-`cyclonedds` publishes wheels for CPython 3.10 to 3.13 on Windows x64, Linux x86_64 and macOS (as of 11.0.1), and `topicforge` depends on it only there; `topicforge[dds]` (alias `[dds-cyclone]`) forces a source build elsewhere. Elsewhere (Linux aarch64, Python 3.14, Windows ARM64) `health_check` reports why in `dds_inactive_note`. A background thread reads the builtin DCPS topics through `BuiltinDataReader`. On a real bus `list_participants` reports each participant's `name` (EntityName QoS) and `hostname` (the `__Hostname` discovery property) when the remote participant sets them, and the vendor from the first two bytes of the GUID prefix; implementations that do not follow that convention (Dust DDS, RTI by default) show vendor `unknown`.
+`cyclonedds` publishes wheels for CPython 3.10 to 3.14 on Windows x64, Linux x86_64 and macOS (as of 11.1.1), and `topicforge` depends on it only there; `topicforge[dds]` (alias `[dds-cyclone]`) forces a source build elsewhere. Elsewhere (Linux aarch64, Python 3.15, Windows ARM64) `health_check` reports why in `dds_inactive_note`. A background thread reads the builtin DCPS topics through `BuiltinDataReader`. On a real bus `list_participants` reports each participant's `name` (EntityName QoS) and `hostname` (the `__Hostname` discovery property) when the remote participant sets them, and the vendor from the first two bytes of the GUID prefix; implementations that do not follow that convention (Dust DDS, RTI by default) show vendor `unknown`.
 
 Fast DDS participants (ROS 2 nodes on `rmw_fastrtps_cpp`) need no backend of their own: the Cyclone backend observes them through standard RTPS discovery.
 

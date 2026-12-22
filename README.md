@@ -18,7 +18,7 @@ For DDS, TopicForge joins a domain as a read-only participant through one open-s
 
 ## Quickstart
 
-No ROS2 is needed; the mock adapter serves deterministic fixtures for a small differential robot (LIDAR + RGB camera). Python 3.10 to 3.13.
+No ROS2 is needed; the mock adapter serves deterministic fixtures for a small differential robot (LIDAR + RGB camera). Python 3.10 to 3.14.
 
 ```bash
 pip install topicforge
@@ -88,7 +88,7 @@ Walkthroughs against the mock, each with the exact tool calls and payloads, are 
 ## DDS backends
 
 ```bash
-pip install topicforge                           # includes Eclipse CycloneDDS where wheels exist (Python 3.10-3.13; Linux x86_64, Windows x64, macOS)
+pip install topicforge                           # includes Eclipse CycloneDDS where wheels exist (Python 3.10-3.14; Linux x86_64, Windows x64, macOS)
 pip install "topicforge[dds]"                    # alias, kept so older commands work; forces a source build elsewhere (needs the Cyclone C library)
 TOPICFORGE_DDS_BACKEND=cyclone python -m topicforge
 ```

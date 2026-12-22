@@ -2,8 +2,8 @@
 name = "topicforge-mcpb"
 version = "0.11.3"
 description = "MCP Bundle launcher for TopicForge: installs the published topicforge package from PyPI."
-# cyclonedds (a core dependency of topicforge since 0.6.3) publishes wheels for CPython 3.10 to 3.13 only (checked on
-# PyPI, cyclonedds 11.0.1, 2026-10-06). Without the bound uv could pick 3.14 and fail to build it.
+# cyclonedds (a core dependency of topicforge since 0.6.3) ships CPython 3.14 wheels only since 11.1.1 (checked on
+# PyPI 2026-12-22). With the bound, uv uses 3.13 or older, which every supported version covers.
 requires-python = ">=3.10,<3.14"
 dependencies = [
     "topicforge[image]==0.11.3",

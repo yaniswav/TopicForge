@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
-## [0.11.3] - 2026-11-29
+## [0.11.3] - 2026-12-22
 
 Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section 9.34).
 `tools/list` is 103,671 bytes.
@@ -20,6 +20,7 @@ Follow-ups of the v8 agent evaluation. Additive only (`docs/CONTRACT.md` section
 - `participant_events` takes `node` to keep the events of one node.
 - Evaluation bench: a `frame_no_tf` scenario (`/scan_edge` stamped with a frame no transform
   reaches), so the `diagnose` finding for it keeps a test now that `healthy` is clean.
+- The DDS backend installs on Python 3.14: `cyclonedds` 11.1.1 ships the wheels.
 
 ### Changed
 

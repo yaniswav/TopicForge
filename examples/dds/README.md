@@ -48,7 +48,7 @@ Real incidents, simple ones, each a few programs:
 
 ## Setup
 
-Python 3.10 to 3.13 (the Cyclone DDS wheels stop at 3.13), from the
+Python 3.10 to 3.14 (the Cyclone DDS wheels stop at 3.14), from the
 repository root:
 
 ```

@@ -40,9 +40,9 @@ version strings; a test keeps them in sync.
   the first time. Clients with a short startup timeout may need a retry or a
   larger timeout (noted per client below).
 - **Platforms without a Cyclone wheel.** Since 0.6.3 `cyclonedds` is a normal dependency
-  of `topicforge`, installed only where it ships prebuilt wheels: Python 3.10 to 3.13 on
+  of `topicforge`, installed only where it ships prebuilt wheels: Python 3.10 to 3.14 on
   Linux x86_64, Windows x64 and macOS. On Linux ARM (Jetson, Raspberry Pi), Windows ARM64
-  or Python 3.14 the server still starts and `health_check` says why the DDS backend is
+  or Python 3.15 the server still starts and `health_check` says why the DDS backend is
   off (`dds_inactive_note`); with a pinned Python, add `"--python", "3.12"` before
   `"--from"` in the args. To build the binding yourself, install the Cyclone C library and
   run `pip install "topicforge[dds]"`. The `[dds]` and `[dds-cyclone]` extras still work

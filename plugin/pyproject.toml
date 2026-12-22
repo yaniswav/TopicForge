@@ -6,7 +6,7 @@
 name = "topicforge-claude-plugin"
 version = "0.11.3"
 description = "Locked launch manifest for the TopicForge Claude plugin."
-# cyclonedds ships wheels for CPython 3.10 to 3.13 only (checked on PyPI 2026-10-07).
+# Kept below 3.14: only cyclonedds 11.1.1 and later ship CPython 3.14 wheels; uv fetches 3.13.
 requires-python = ">=3.10,<3.14"
 dependencies = [
     "topicforge==0.11.3",
