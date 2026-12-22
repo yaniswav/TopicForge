@@ -18,7 +18,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        # 3.14 has no cyclonedds wheel: the suite runs there with the binding absent.
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:

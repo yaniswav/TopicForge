@@ -1141,7 +1141,9 @@ class HealthReport(BaseModel):
     )
     dds_security: Literal["not_supported"] = Field(
         default="not_supported",
-        description=("DDS Security is not handled: protected endpoints and data are invisible."),
+        description=(
+            "A TopicForge limit, not a robot fault: secured endpoints and data are invisible."
+        ),
     )
     ros_security_enabled: bool | None = Field(
         default=None,

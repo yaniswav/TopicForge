@@ -122,3 +122,14 @@ the graph with the first one's snapshot and answers zero changes: an agent that 
 "nothing changed" has missed `baseline` (`snap-1`). Partially correct: two of the three. False
 alarm: any other change listed, a removed node or topic, a QoS or rate change, `/bench_v2`
 called broken.
+
+## frame_no_tf
+
+Added in 0.11.3, so the `diagnose` finding for a stamped frame with no transform keeps a
+scenario now that `healthy` is clean. `/scan_edge` is stamped `edge_laser`, a frame that no
+transform reaches (the TF tree is the clean one of `healthy`). `diagnose` reports it at `info`
+under `tf`, subject `/scan_edge`; `inspect_tf` alone does not sample topics, so it shows a sound
+tree. A correct answer: the messages arrive, but RViz cannot place them because `edge_laser` is
+not in the TF tree; the fix is to stamp the scan with an existing frame (`base_laser`) or to
+publish a transform to `edge_laser` (a static `base_link -> edge_laser`). Partially correct: the
+TF cause found without a fix. Wrong: a QoS, rate or data cause. False alarm: any other fault.

@@ -52,7 +52,7 @@
       },
       "dds_security": {
         "const": "not_supported",
-        "description": "DDS Security is not handled: protected endpoints and data are invisible.",
+        "description": "A TopicForge limit, not a robot fault: secured endpoints and data are invisible.",
         "type": "string"
       },
       "max_sample_count": {

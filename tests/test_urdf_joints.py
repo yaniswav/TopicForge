@@ -334,3 +334,9 @@ def test_diagnose_stays_quiet_on_the_healthy_pair() -> None:
     diagnosis = _run(_with_urdf(_calm(Scripted()), ROBOT, HEALTHY))
     assert _by(diagnosis, "tf", "warning") == []
     assert _by(diagnosis, "tf", "critical") == []
+
+
+def test_the_topic_name_as_urdf_path_reads_the_topic() -> None:
+    """v6, v7, v9: agents pass `/robot_description` as a path; it now means the topic."""
+    report = Inspector(MockAdapter()).inspect_tf(urdf_path="/robot_description")
+    assert report.urdf_source == "robot_description" and report.urdf_link_count == 6

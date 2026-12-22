@@ -60,8 +60,10 @@ def with_param_diff(info: NodeInfo, params_file: str) -> NodeInfo:
 
 
 _DIFF_ONLY_NOTE = (
-    "param_diff_only: interfaces and parameters are left out on purpose (a null `parameters` "
-    "is not a failed read); only param_diff is returned."
+    "param_diff_only: interfaces and parameters are left out on purpose (the empty publisher, "
+    "subscriber, service and action lists do not mean the node has none, and a null "
+    "`parameters` is not a failed read); only param_diff is returned, and the live-only "
+    "parameter names are in param_diff_summary."
 )
 
 

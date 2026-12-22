@@ -101,6 +101,10 @@
             },
             "type": "array"
           },
+          "expected": {
+            "description": "Usual on a healthy robot; not a fault.",
+            "type": "boolean"
+          },
           "severity": {
             "enum": [
               "critical",

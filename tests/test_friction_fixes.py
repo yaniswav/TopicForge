@@ -242,7 +242,7 @@ def test_summary_cannot_be_read_as_all_clear_when_pairs_are_not_matched() -> Non
 def test_summary_says_when_no_pair_was_compared() -> None:
     scan = scan_endpoints([_ep("writer", [""], 2)])
     assert scan.pairs_checked == 0
-    assert scan.summary is not None and "nothing was compared" in scan.summary
+    assert scan.summary is not None and scan.summary.startswith("Nothing was compared")
 
 
 def test_summary_of_a_clean_scan_and_of_the_mock(inspector: Inspector) -> None:

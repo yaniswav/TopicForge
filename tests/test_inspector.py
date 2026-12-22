@@ -163,3 +163,14 @@ def test_participant_events_rejects_out_of_range_lookback(inspector: Inspector) 
 def test_participant_events_rejects_non_int_lookback(inspector: Inspector) -> None:
     with pytest.raises(AdapterError, match="lookback_s"):
         inspector.participant_events(domain_id=0, lookback_s="60")  # type: ignore[arg-type]
+
+
+def test_participant_events_node_filter_keeps_that_node_only(inspector: Inspector) -> None:
+    every = inspector.participant_events(domain_id=0)
+    name = next(n for e in every.events for n in e.node_names)
+    kept = inspector.participant_events(domain_id=0, node=name.lstrip("/"))
+    assert kept.events and all(name in e.node_names for e in kept.events)
+    assert kept.total == every.total and kept.returned == len(kept.events)
+    assert kept.restarts_by_name == every.restarts_by_name
+    with pytest.raises(AdapterError, match="node must be"):
+        inspector.participant_events(domain_id=0, node="/")

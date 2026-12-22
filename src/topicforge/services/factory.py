@@ -107,21 +107,21 @@ _CYCLONE_INSTALL_HINT = (
     "`TOPICFORGE_DDS_BACKEND=cyclone`."
 )
 
-# Platforms where the `cyclonedds` project publishes prebuilt wheels (CPython 3.10-3.13).
+# Platforms where the `cyclonedds` project publishes prebuilt wheels (CPython 3.10-3.14).
 # Keep in sync with the environment marker on the `cyclonedds` dependency in pyproject.toml.
 _CYCLONE_WHEEL_SYSTEMS: dict[str, frozenset[str] | None] = {
     "linux": frozenset({"x86_64"}),
     "windows": frozenset({"amd64"}),
     "darwin": None,  # any machine: x86_64 and arm64 both ship wheels
 }
-_CYCLONE_MAX_PYTHON = (3, 13)
+_CYCLONE_MAX_PYTHON = (3, 14)
 
 
 def cyclone_wheel_gap() -> str | None:
     """Describe why `cyclonedds` has no prebuilt wheel here, or `None` when it has one.
 
     The answer is a short platform label such as `linux-aarch64` or
-    `linux-aarch64 / Python 3.14`, naming only the parts that are unsupported.
+    `linux-aarch64 / Python 3.15`, naming only the parts that are unsupported.
     """
     system = platform.system().lower()
     machine = platform.machine().lower()
