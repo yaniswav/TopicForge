@@ -1890,3 +1890,10 @@ No schema changes shape. Values and texts that were wrong are corrected:
 - `get_node_info` and `diagnose` with a `params_file` holding a value that does not fit its YAML
   type (`2024-13-01`), or merge keys that expand past the cap: a note instead of a bare error.
 - `peek_bag_samples` description: it needs no `ros2` CLI (section 9.25), as it already behaved.
+- `ParticipantEvent.node_names` keeps the last known nodes of a participant that is shutting down
+  and already announces none. `diagnose` counts that life as ending now, so its restart count no
+  longer drops until the participant leaves.
+- `inspect_tf.hints`: a frame is named as falling behind only when it also stopped arriving, and
+  the seconds given are the shorter of the two delays.
+- `restarts_note` says that `restarts_by_name` proves nothing for unnamed participants, even when
+  it is empty, and names `restarts_by_node` of `list_participants`.

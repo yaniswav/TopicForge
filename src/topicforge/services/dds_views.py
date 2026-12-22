@@ -61,9 +61,10 @@ def _unnamed_note(unnamed: int, what: str, by_node: bool = False) -> str | None:
         return None
     note = (
         f"{unnamed} unnamed {what} not counted (no name, or the name `/` that every ROS 2 "
-        "node shares): restarts cannot be tied together."
+        "node shares), so `restarts_by_name` says nothing about them, even empty. "
     )
-    return note + (" `restarts_by_node` counts them by node name." if by_node else "")
+    where = "`restarts_by_node`" if by_node else "`restarts_by_node` of `list_participants`"
+    return note + f"{where} counts restarts by ROS 2 node name."
 
 
 def restarts_from_participants(

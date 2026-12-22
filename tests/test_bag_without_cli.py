@@ -1,7 +1,7 @@
 """Bag tools without the `ros2` CLI: routing, container fields, errors and agreement with the CLI.
 
-The bags are generated with `rosbags`, so nothing here needs ROS 2 and the module is safe in
-the sdist; the omnisim comparison skips where the recorded fixture is left out.
+The bags are generated with `rosbags`, so nothing here needs ROS 2; the
+omnisim comparison reads the recorded fixture.
 """
 
 from __future__ import annotations
@@ -167,8 +167,6 @@ def test_both_readers_failing_names_both_reasons(
 def test_the_cli_path_keeps_its_numbers_and_adds_the_reader(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    if not OMNISIM.exists():
-        pytest.skip("recorded bag left out of the sdist")
     info = (OMNISIM / "ros2_bag_info.txt").read_text()
     adapter = Ros2CliAdapter()
     monkeypatch.setattr(adapter, "_run", lambda *a, **k: info)
@@ -182,8 +180,6 @@ def test_the_cli_path_keeps_its_numbers_and_adds_the_reader(
 
 
 def test_omnisim_rosbags_matches_the_cli_figures() -> None:
-    if not OMNISIM.exists():
-        pytest.skip("recorded bag left out of the sdist")
     cli = parse_bag_info(
         (OMNISIM / "ros2_bag_info.txt").read_text(), fallback_path="x", mode_effective="live"
     )

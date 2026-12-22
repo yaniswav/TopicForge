@@ -532,7 +532,11 @@ class CycloneDdsAdapter:
             lookback_s=lookback_s,
             domain_id=self._domain_id,
         )
-        return with_event_node_names(events, self.list_participants(self._domain_id))
+        return with_event_node_names(
+            events,
+            self.list_participants(self._domain_id),
+            self._caches.snapshot(self._domain_id).node_names_last,
+        )
 
     def topic_metrics(self, topic: str, window_s: int = 60, domain_id: int = 0) -> TopicMetrics:
         """Metrics from the buffer that `peek_dds_samples` fills.

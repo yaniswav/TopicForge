@@ -5,6 +5,9 @@ real process running, and an orphan keeps the output pipes open. POSIX uses a
 process group of its own (`start_new_session`); Windows puts the process in a
 Job Object that kills every member when terminated, which also reaches
 children whose parent has already exited (`taskkill /T` cannot).
+
+The tree must not outlive the server either, however the server dies. The Job Object
+closes with it on Windows; on POSIX a small shell waits beside each command (`OrphanGuard`).
 """
 
 from __future__ import annotations
@@ -79,6 +82,50 @@ class JobObject:
             self._handle = 0
 
 
+# `read` fails on EOF, that is when the server died; a line means the call ended normally.
+# `kill -s`: dash rejects `kill -INT -- -<group>`.
+_GUARD_SCRIPT = 'read -r _ || { kill -s INT -- "-$1"; sleep 2; kill -s KILL -- "-$1"; }'
+
+
+class OrphanGuard:
+    """A POSIX shell that stops process group `pgid` when this server dies, even by SIGKILL.
+
+    The command runs in a group of its own, so a signal sent to the server's group never
+    reaches it, and a killed server runs no cleanup. The guard waits on a pipe only the server
+    holds: the kernel closes it with the server.
+    """
+
+    def __init__(self, proc: subprocess.Popen[bytes]) -> None:
+        self._proc = proc
+
+    @classmethod
+    def attach(cls, pgid: int) -> OrphanGuard | None:
+        """Watch over group `pgid`; `None` when no shell can be started."""
+        try:
+            return cls(
+                subprocess.Popen(
+                    ["/bin/sh", "-c", _GUARD_SCRIPT, "topicforge-guard", str(pgid)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            )
+        except OSError as exc:
+            log.warning("could not start the orphan guard (%s); orphans may survive", exc)
+            return None
+
+    def release(self) -> None:
+        """Dismiss the guard: the group is stopped, or was left alone on purpose."""
+        with contextlib.suppress(OSError, ValueError, subprocess.TimeoutExpired):
+            self._proc.communicate(b"\n", timeout=_WAIT_SEC)
+
+
+def tie_to_server(pid: int) -> JobObject | OrphanGuard | None:
+    """Make the tree of `pid`, started with `spawn_options`, die with this server."""
+    return JobObject.attach(pid) if sys.platform == "win32" else OrphanGuard.attach(pid)
+
+
 def _create_job(pid: int) -> JobObject | None:
     import ctypes
     from ctypes import wintypes
@@ -139,7 +186,7 @@ def _create_job(pid: int) -> JobObject | None:
     return JobObject(job, kernel32, clear_kill_on_close)
 
 
-def kill_process_tree(proc: Killable, job: JobObject | None = None) -> None:
+def kill_process_tree(proc: Killable, tie: JobObject | OrphanGuard | None = None) -> None:
     """Stop `proc` and every descendant, even when `proc` itself already exited.
 
     POSIX: SIGINT the process group, then SIGKILL it. Windows: terminate the
@@ -147,7 +194,7 @@ def kill_process_tree(proc: Killable, job: JobObject | None = None) -> None:
     """
     try:
         if sys.platform == "win32":
-            _kill_windows(proc, job)
+            _kill_windows(proc, tie)
         else:
             _stop_posix_group(proc)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -157,10 +204,12 @@ def kill_process_tree(proc: Killable, job: JobObject | None = None) -> None:
         proc.wait(timeout=_WAIT_SEC)
     except (OSError, subprocess.SubprocessError) as exc:
         log.debug("process kill failed: %s", exc)
+    if isinstance(tie, OrphanGuard):
+        tie.release()
 
 
-def _kill_windows(proc: Killable, job: JobObject | None) -> None:
-    if job is not None:
+def _kill_windows(proc: Killable, job: JobObject | OrphanGuard | None) -> None:
+    if job is not None and not isinstance(job, OrphanGuard):
         job.terminate()
         return
     if proc.poll() is not None:

@@ -144,7 +144,7 @@ def test_grandchild_of_a_running_launcher_is_killed_at_the_deadline(tmp_path: Pa
 def test_taskkill_fallback_kills_the_tree_without_a_job_object(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(process_runner.JobObject, "attach", classmethod(lambda cls, pid: None))
+    monkeypatch.setattr(process_runner, "tie_to_server", lambda pid: None)
     pid_file = tmp_path / "grandchild.pid"
     cmd = _script(tmp_path, _grandchild_script(pid_file).replace("{tail}", "time.sleep(120)"))
     result = run_process(cmd, deadline_s=1.5)

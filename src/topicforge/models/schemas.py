@@ -278,8 +278,8 @@ class NameLifecycle(BaseModel):
 
 
 _RESTARTS_DESC = (
-    "Names seen with several GUIDs or lost at least once (absent: ran once). A restart is a new "
-    "GUID, same name."
+    "Names seen with several GUIDs or lost (absent: ran once, or unnamed). "
+    "Restart: same name, new GUID."
 )
 _RESTARTS_NOTE_DESC = "Set when unnamed participants were left out of `restarts_by_name`."
 

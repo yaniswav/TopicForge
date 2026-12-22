@@ -157,10 +157,9 @@ def test_the_bench_runs_a_pass_per_backend_before_the_graph_changes() -> None:
     assert '[ "$CLI_RC" -eq 0 ] && [ "$RCLPY_RC" -eq 0 ]' in script
 
 
-def test_the_workflow_triggers_on_the_helper_paths() -> None:
+def test_the_workflow_triggers_on_every_source_change() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ros2-live.yml").read_text(encoding="utf-8")
-    for path in ("adapters/ros2_live/**", "common/sampler_frames.py", "common/ros_python.py"):
-        assert workflow.count(path) == 2, path
+    assert workflow.count('- "src/topicforge/**"') == 2  # push and pull_request
 
 
 _WINDOW_TRUTH = {"rates": {"per_topic": {"/clock": {"rate_wall_hz": 50.0}}}}

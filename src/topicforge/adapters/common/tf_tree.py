@@ -130,7 +130,7 @@ def build_tf_report(
         findings=findings,
         hints=_hints(rtf, findings, bool(capture.dynamic), bool(frames))
         + _world_frames_hint(declared.extra)
-        + _quiet_frames_hint(frames, stale_after_s),
+        + _quiet_frames_hint(frames, stale_after_s, _silences(chosen, last_arrival_ns, rtf)),
         path=path,
         path_note=path_note,
         reference_ns=reference_ns,
@@ -174,13 +174,34 @@ def _declared(urdf: UrdfModel | None, urdf_note: str | None, frames: list[str]) 
 _WORLD_FRAMES = frozenset({"map", "odom", "earth", "world"})
 
 
-def _quiet_frames_hint(frames: list[TfFrame], stale_after_s: float) -> list[str]:
-    """Dynamic frames falling behind but not yet stale: a 5 s window hid a dying edge (v6 to v9)."""
+def _silences(
+    chosen: dict[str, _Edge], last_arrival_ns: int, rtf: float | None
+) -> dict[str, float]:
+    """Seconds, in stamp time, since each dynamic frame last arrived."""
+    return {
+        child: (last_arrival_ns - max(s.received_ns for s in edge.dynamic)) / _NS * (rtf or 1.0)
+        for child, edge in chosen.items()
+        if edge.dynamic
+    }
+
+
+def _quiet_frames_hint(
+    frames: list[TfFrame], stale_after_s: float, silences: dict[str, float]
+) -> list[str]:
+    """Dynamic frames falling behind but not yet stale: a 5 s window hid a dying edge (v6 to v9).
+
+    A post-dated transform elsewhere inflates `age_s`, so a frame must also have stopped arriving.
+    """
     floor = max(0.5, stale_after_s / 2)
-    quiet = [f for f in frames if not f.stale and f.age_s is not None and f.age_s >= floor]
+    behind = [
+        (f.name, round(min(f.age_s, silences.get(f.name, 0.0)), 3))
+        for f in frames
+        if not f.stale and f.age_s is not None
+    ]
+    quiet = [(name, late) for name, late in behind if late >= floor]
     if not quiet:
         return []
-    named = ", ".join(f"{f.name} ({f.age_s:g} s)" for f in quiet[:4])
+    named = ", ".join(f"{name} ({late:g} s)" for name, late in quiet[:4])
     return [
         f"Behind the newest stamp but under stale_after_s: {named}. A publisher may be "
         "stopping: call again with a longer window_s or a lower stale_after_s."

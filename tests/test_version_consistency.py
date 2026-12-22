@@ -4,8 +4,7 @@ One release touches the package, the registry manifest, the Claude plugin, the
 Gemini extension, the MCP Bundle and the pins copied into the docs. Forgetting
 one of them ships a client config that installs the wrong version.
 
-Repo-only: the sdist does not carry server.json, the plugin or the bundle, so the
-whole module is skipped there. Nothing reads a file at import time.
+Nothing reads a file at import time.
 """
 
 from __future__ import annotations
@@ -22,10 +21,6 @@ import pytest
 import topicforge
 
 ROOT = Path(__file__).resolve().parent.parent
-
-pytestmark = pytest.mark.skipif(
-    not (ROOT / "server.json").exists(), reason="repo-only test (not in the sdist)"
-)
 
 PIN_RE = re.compile(r"topicforge(?:\[[a-z-]+\])?==([0-9][^\s\"'\\)&%]*)")
 BARE_PIN_RE = re.compile(r"==(\d+\.\d+\.\d+)")

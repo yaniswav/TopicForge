@@ -321,7 +321,7 @@ def check_dds(ctx: _Ctx) -> list[Finding]:
     parts = ctx.inspector.list_participants(0)
     out = _qos_findings(scan, ctx)
     now_ns = ctx.wall_ns()
-    carriers, named_nodes = _carriers(parts.participants, events.events)
+    carriers, named_nodes = _carriers(parts.participants, events.events, now_ns)
     cutoff_ns = now_ns - _EVENT_LOOKBACK_S * _NS_PER_S
     uses = {name: _name_use(c.values(), cutoff_ns, now_ns) for name, c in carriers.items()}
     lives = {name: use.restarts + 1 for name, use in uses.items()}
@@ -467,12 +467,15 @@ class _NameUse:
 
 
 def _carriers(
-    participants: list[ParticipantInfo], events: list[ParticipantEvent]
+    participants: list[ParticipantInfo], events: list[ParticipantEvent], now_ns: int
 ) -> tuple[dict[str, dict[str, _Carrier]], set[str]]:
     """Participants per name (node or participant name, no leading slash), and the node names.
 
-    Times are local observations. The events also cover participants evicted from the table.
+    Times are local observations. The events also cover participants evicted from the table, and
+    the node of an active participant that no longer lists one: it is shutting down, so its life
+    ends now instead of vanishing from the count until the participant leaves.
     """
+    past_nodes = {e.guid: e.node_names for e in events if e.node_names}
     starts: dict[str, int] = {}
     ends: dict[str, int] = {}
     for e in events:
@@ -488,7 +491,8 @@ def _carriers(
     for row in (*participants, *gone):
         if row.is_topicforge_cli:
             continue
-        node_names |= {n.lstrip("/") for n in row.node_names}
+        nodes = row.node_names or past_nodes.get(row.guid, [])
+        node_names |= {n.lstrip("/") for n in nodes}
         start = starts.get(row.guid)
         end = ends.get(row.guid)
         if isinstance(row, ParticipantInfo):
@@ -501,9 +505,11 @@ def _carriers(
                 continue
         if start is None:
             continue
-        for name in {n.lstrip("/") for n in (*row.node_names, row.name) if n}:
+        node_end = now_ns if end is None and not row.node_names else end
+        for full_name, name_end in (*((n, node_end) for n in nodes), (row.name, end)):
+            name = (full_name or "").lstrip("/")
             if name:  # `/` is the enclave every ROS 2 participant shares
-                by_name.setdefault(name, {})[row.guid] = _Carrier(start, end)
+                by_name.setdefault(name, {})[row.guid] = _Carrier(start, name_end)
     return by_name, node_names
 
 
@@ -551,10 +557,10 @@ def _discovery_times(
     `observed_ns` is preferred: `timestamp_ns` can come from a remote clock.
     """
     names: dict[str, set[str]] = {}
-    for p in participants:
-        for name in (*p.node_names, p.name):
+    for row in (*participants, *events):
+        for name in (*row.node_names, row.name):
             if name:
-                names.setdefault(p.guid, set()).add(name.lstrip("/"))
+                names.setdefault(row.guid, set()).add(name.lstrip("/"))
     times: dict[str, list[int]] = {}
     for e in events:
         if e.event_type != "discovered":

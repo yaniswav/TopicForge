@@ -242,3 +242,57 @@ def test_posix_group_stop_never_signals_its_own_group(monkeypatch: pytest.Monkey
             return 0
 
     process_tree._stop_posix_group(_Proc())  # type: ignore[arg-type]
+
+
+# ---- the server dies during a call ---------------------------------------------
+
+_SESSION: dict[str, Any] = {"start_new_session": True}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Job Object covers Windows")
+@pytest.mark.parametrize("call", ["stream_echo", "run_process"])
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGKILL"])
+def test_a_killed_server_leaves_no_child_running(tmp_path: Path, call: str, sig: str) -> None:
+    pid_file = tmp_path / "pid"
+    child = (
+        f"import os, time; open({str(pid_file)!r} + '.tmp', 'w').write(str(os.getpid())); "
+        f"os.rename({str(pid_file)!r} + '.tmp', {str(pid_file)!r}); time.sleep(120)"
+    )
+    module, extra = {
+        "stream_echo": ("echo_stream", "count=1, "),
+        "run_process": ("process_runner", ""),
+    }[call]
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            f"import sys\nfrom topicforge.adapters.ros2_live.{module} import {call}\n"
+            f"{call}([sys.executable, '-c', {child!r}], {extra}deadline_s=60)",
+        ],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        start_new_session=True,
+    )
+    end = time.monotonic() + 20
+    while not pid_file.exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    pid = int(pid_file.read_text())
+    time.sleep(0.3)  # the guard starts right after the child
+    assert _alive(pid)
+    os.killpg(server.pid, getattr(process_tree.signal, sig))
+    server.wait()
+    assert _wait_dead(pid, 6.0), "the child outlived the server"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_a_released_guard_leaves_the_group_alone_and_exits() -> None:
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **_SESSION)
+    try:
+        guard = process_tree.OrphanGuard.attach(proc.pid)
+        assert guard is not None
+        guard.release()
+        assert guard._proc.returncode == 0
+        time.sleep(0.2)
+        assert proc.poll() is None, "a normal end must not stop what the command left running"
+    finally:
+        proc.kill()
+        proc.wait()

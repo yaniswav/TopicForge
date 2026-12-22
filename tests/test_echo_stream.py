@@ -73,8 +73,8 @@ def _message(i: int) -> str:
 def killed_processes(monkeypatch: pytest.MonkeyPatch) -> list[FakeProcess]:
     """Replace the tree kill with one that records the process and closes its pipes."""
     killed: list[FakeProcess] = []
-    # The fake pid must never be attached to a real Windows job object.
-    monkeypatch.setattr(echo_stream.JobObject, "attach", lambda pid: None)
+    # The fake pid must never be tied to a real job object or guard.
+    monkeypatch.setattr(echo_stream, "tie_to_server", lambda pid: None)
 
     def fake_kill(proc: FakeProcess, job: object = None) -> None:
         killed.append(proc)

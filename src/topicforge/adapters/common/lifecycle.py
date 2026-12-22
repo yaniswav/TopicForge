@@ -18,9 +18,11 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from topicforge.adapters.common.dds_helpers import VendorTag
+from topicforge.adapters.common.ros_discovery import prefix_key_of_guid
 from topicforge.constants import MAX_PARTICIPANT_EVENTS
 from topicforge.models import ParticipantEvent, ParticipantInfo
 from topicforge.models.schemas import TimeSource
@@ -37,16 +39,22 @@ EventType = Literal["discovered", "lost"]
 
 
 def with_event_node_names(
-    events: list[ParticipantEvent], participants: list[ParticipantInfo]
+    events: list[ParticipantEvent],
+    participants: list[ParticipantInfo],
+    last: Mapping[str, Sequence[str]] | None = None,
 ) -> list[ParticipantEvent]:
     """Copies of `events` carrying the node names the participant table knows by GUID.
 
     Events are recorded before `ros_discovery_info` may arrive, so names resolve at read time.
+    `last` is the last non-empty node list per participant prefix: an event is history, so it keeps
+    the name of a participant that is shutting down and has already announced an empty list.
     """
     names = {p.guid: p.node_names for p in participants if p.node_names}
-    return [
-        e.model_copy(update={"node_names": names[e.guid]}) if e.guid in names else e for e in events
-    ]
+    out = []
+    for e in events:
+        found = names.get(e.guid) or sorted((last or {}).get(prefix_key_of_guid(e.guid), ()))
+        out.append(e.model_copy(update={"node_names": found}) if found else e)
+    return out
 
 
 class LifecycleBuffer:

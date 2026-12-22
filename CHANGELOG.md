@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [0.11.4] - 2026-12-22
 
 Defects found by a review of 0.11.3. No new feature, no schema change (`docs/CONTRACT.md`
-section 9.35). `tools/list` is 103,610 bytes.
+section 9.35). `tools/list` is 103,594 bytes.
 
 ### Fixed
 
@@ -34,6 +34,15 @@ section 9.35). `tools/list` is 103,610 bytes.
 - Documentation: what works without ROS 2 (DDS and bag tools; fixtures need
   `TOPICFORGE_MODE=mock`), `.env.example` is a reference and is not loaded, walkthrough outputs.
 - Bench: `compare.py` could pass while some tool calls had returned an error.
+- On Linux and macOS, a `ros2` command stayed running when the server was killed during a call.
+- `diagnose` lowered the restart count for a moment while the node was shutting down.
+- `inspect_tf` no longer names a live frame as falling behind when another publisher post-dates
+  its transforms.
+- `restarts_note` says that an empty `restarts_by_name` proves nothing for unnamed participants,
+  and where ROS 2 restarts are counted.
+- The source archive holds the package and its docs only. It shipped tests that cannot run without
+  the rest of the repository, and stray READMEs.
+- CI: the ROS 2 bench runs on every change under `src/topicforge/`.
 
 ## [0.11.3] - 2026-12-22
 

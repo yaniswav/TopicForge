@@ -443,7 +443,7 @@ List DDS participants observed on the bus as a `ParticipantListing`: `guid`, `ve
 | `domain_id` | `int` | yes | DDS domain observed (joined at startup). |
 | `mode_effective` | `"mock" \| "live"` | yes | `live` or `mock` (fixtures). |
 | `note` | `string \| null` | no | One sentence of context, or `None`. |
-| `restarts_by_name` | `dict[str, NameLifecycle]` | no | Names seen with several GUIDs or lost at least once (absent: ran once). A restart is a new GUID, same name. |
+| `restarts_by_name` | `dict[str, NameLifecycle]` | no | Names seen with several GUIDs or lost (absent: ran once, or unnamed). Restart: same name, new GUID. |
 | `restarts_note` | `string \| null` | no | Set when unnamed participants were left out of `restarts_by_name`. |
 | `restarts_by_node` | `dict[str, NameLifecycle]` | no | `restarts_by_name` keyed by ROS 2 node full name. |
 
@@ -497,7 +497,7 @@ Return DDS participant lifecycle events (`discovered` / `lost`) from a recent wi
 | `domain_id` | `int` | yes | DDS domain observed (joined at startup). |
 | `mode_effective` | `"mock" \| "live"` | yes | `live` or `mock` (fixtures). |
 | `note` | `string \| null` | no | One sentence of context, or `None`. |
-| `restarts_by_name` | `dict[str, NameLifecycle]` | no | Names seen with several GUIDs or lost at least once (absent: ran once). A restart is a new GUID, same name. Window only. |
+| `restarts_by_name` | `dict[str, NameLifecycle]` | no | Names seen with several GUIDs or lost (absent: ran once, or unnamed). Restart: same name, new GUID. Window only. |
 | `restarts_note` | `string \| null` | no | Set when unnamed participants were left out of `restarts_by_name`. |
 
 ## `peek_bag_samples`

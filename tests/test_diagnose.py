@@ -1740,3 +1740,31 @@ def test_a_restart_loop_makes_the_logs_check_listen_longer() -> None:
 
     _restarting(4, 3, every_s=8, sample=record).diagnose(budget_s=40)
     assert seen == [10.0]
+
+
+def test_the_restart_count_does_not_drop_while_the_node_shuts_down() -> None:
+    """The newest life has announced an empty node list and has not left yet."""
+    service = _restarting(4, ago_s=0, every_s=5)
+    adapter = service._inspector._adapter
+    lives = adapter.over["list_participants"]
+    before = [f.text for f in _by(service.diagnose(), "dds") if f.severity == "critical"]
+    lives[0] = lives[0].model_copy(update={"node_names": [], "name": "/"})
+    adapter.over["participant_events"] = [
+        e.model_copy(update={"node_names": ["/x"]}) for e in adapter.over["participant_events"]
+    ]
+    after = [f.text for f in _by(service.diagnose(), "dds") if f.severity == "critical"]
+    assert before == after and "at least 3 times" in after[0]
+
+
+def test_a_node_moved_to_another_container_is_not_two_copies() -> None:
+    adapter = _calm(Scripted())
+    now = time.time_ns()
+    old = _participant("x", "g0").model_copy(
+        update={"node_names": [], "name": "/", "first_seen_ns": now - 200 * _NS}
+    )
+    new = _participant("x", "g1").model_copy(update={"first_seen_ns": now - 100 * _NS})
+    adapter.over["list_participants"] = [old, new]
+    adapter.over["participant_events"] = [
+        _event("g0", now - 200 * _NS).model_copy(update={"node_names": ["/x"]})
+    ]
+    assert [f for f in _by(_run(adapter), "dds") if f.subject == "/x"] == []
