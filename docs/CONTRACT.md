@@ -1361,8 +1361,8 @@ answer `busy` meanwhile, `health_check` does not. The internal deadline is
 
 **Skips.** An `AdapterError` inside a check, or a backend the health report says is absent (no
 `ros2` CLI for the ROS checks, no DDS backend for `dds`), becomes a `checks_skipped` entry
-`{check, reason}` carrying the message. A node whose read raises (the named node is not on the
-graph) is listed the same way, with the node in `reason`, and the other nodes are still read.
+`{check, reason}` carrying the message. A node whose read raises does not
+stop the check: the others are still read, and it is named in a finding (sections 9.22 and 9.35).
 
 **Output.** `Diagnosis`: `findings` sorted by severity (`critical`, `warning`, `info`), then
 `check`, then `subject`, capped at 50 with `findings_total`; `critical_count`, `warning_count` and

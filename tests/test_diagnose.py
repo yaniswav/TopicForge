@@ -1245,6 +1245,17 @@ def test_copies_of_a_node_are_reported_as_copies_not_as_a_restart_loop() -> None
     assert [f.severity for f in _by(_run(adapter, scope="dds"), "dds")] == ["info"]
 
 
+def test_copies_the_nodes_check_already_reports_are_an_info_in_dds() -> None:
+    adapter = _calm(Scripted(), ["/x", "/x"])
+    old = {"first_seen_ns": time.time_ns() - 7200 * _NS}
+    adapter.over["list_participants"] = [
+        _participant("x", f"g{i}").model_copy(update=old) for i in range(2)
+    ]
+    result = _run(adapter)
+    assert [f.subject for f in _by(result, "nodes", "warning")] == ["/x"]
+    assert [(f.severity, f.subject) for f in _by(result, "dds")] == [("info", "/x")]
+
+
 def test_a_killed_loop_with_no_lease_run_out_yet_names_both_causes() -> None:
     now = time.time_ns()
     adapter = _calm(Scripted())
