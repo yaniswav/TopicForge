@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import threading
 
+import pytest
+
 from topicforge.adapters.common.dds_helpers import (
     DYNAMIC_DECODE_DISABLED_NOTE,
     take_bounded,
@@ -447,3 +449,20 @@ def test_user_topic_placeholder_empty_when_count_not_positive() -> None:
 def test_disabled_note_tells_the_truth_about_the_payload() -> None:
     assert "disabled" in DYNAMIC_DECODE_DISABLED_NOTE
     assert "not decoded" in DYNAMIC_DECODE_DISABLED_NOTE
+
+
+def test_samples_sharing_a_timestamp_count_as_one_tick_in_the_rate() -> None:
+    # Two builtin peeks of 4 entities 5 s apart: 0.2 Hz, not (8 - 1) / 5.
+    buf = MetricsBuffer()
+    for receive_ns in (1_000_000_000, 6_000_000_000):
+        for _ in range(4):
+            buf.record(
+                topic="DCPSParticipant",
+                receive_ns=receive_ns,
+                sequence_number=None,
+                publish_ns=None,
+                domain_id=0,
+            )
+    m = buf.compute_metrics(topic="DCPSParticipant", window_s=60, now_ns=7_000_000_000)
+    assert m.samples_observed == 8
+    assert m.observed_frequency_hz == pytest.approx(0.2)

@@ -15,6 +15,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from topicforge.adapters.base import AdapterError, MiddlewareAdapter
+from topicforge.adapters.common.tf_tree import build_tf_report
 from topicforge.adapters.composite import CompositeAdapter
 from topicforge.adapters.ros2_live import tf_capture
 from topicforge.adapters.ros2_live.adapter import Ros2CliAdapter
@@ -22,7 +23,7 @@ from topicforge.adapters.ros2_live.echo_stream import EchoDocument, EchoRun
 from topicforge.adapters.ros2_live.tf_parsers import parse_tf_message
 from topicforge.adapters.ros2_mock import MockAdapter
 from topicforge.config import Settings
-from topicforge.models import TopicInfo
+from topicforge.models import TfCapture, TfSample, TopicInfo
 from topicforge.server import build_app
 from topicforge.services.inspector import Inspector
 
@@ -746,6 +747,45 @@ def test_a_frame_falling_behind_under_the_threshold_gets_a_hint() -> None:
         SimpleNamespace(name="map", stale=False, age_s=None),
         SimpleNamespace(name="tool", stale=True, age_s=3.0),
     ]
-    (hint,) = _quiet_frames_hint(frames, 2.0)  # type: ignore[arg-type]
+    silent = {"odom": 1.0, "base_link": 0.0, "tool": 3.0}
+    (hint,) = _quiet_frames_hint(frames, 2.0, silent)  # type: ignore[arg-type]
     assert "odom (1 s)" in hint and "base_link" not in hint and "tool" not in hint
-    assert _quiet_frames_hint(frames[1:3], 2.0) == []  # type: ignore[arg-type]
+    assert _quiet_frames_hint(frames[1:3], 2.0, silent) == []  # type: ignore[arg-type]
+
+
+def test_a_live_frame_is_not_called_late_because_another_one_is_post_dated() -> None:
+    def samples(parent: str, child: str, until_s: float, ahead_s: float = 0.0) -> list[TfSample]:
+        times = [i * NS // 20 for i in range(int(until_s * 20) + 1)]
+        return [
+            TfSample(parent=parent, child=child, stamp_ns=t + int(ahead_s * NS), received_ns=t)
+            for t in times
+        ]
+
+    def hints(dynamic: list[TfSample]) -> list[str]:
+        capture = TfCapture(static=[], dynamic=dynamic, window_actual_s=5.0)
+        found = build_tf_report(capture, 1.2, None, None).hints
+        return [h for h in found if h.startswith("Behind the newest stamp")]
+
+    ahead = samples("map", "odom", 5.0, ahead_s=0.9)
+    assert hints([*ahead, *samples("odom", "base_link", 5.0)]) == []
+    (hint,) = hints([*samples("map", "odom", 5.0), *samples("odom", "wheel", 4.2)])
+    assert "wheel (0.8 s)" in hint
+
+
+def test_both_echoes_exiting_with_an_error_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = EchoRun(exit_code=1, stderr_tail="ros2: error: boom", started_ns=0, ended_ns=NS)
+    echo = FakeEcho({"/tf_static": bad, "/tf": bad})
+    with pytest.raises(AdapterError, match=r"Could not read the TF topics.*tf_static.*boom"):
+        _capture(monkeypatch, echo, {"/tf_static": _info("/tf_static", 1), "/tf": _info("/tf", 1)})
+
+
+def test_a_failed_static_echo_reports_the_cli_error_not_the_publisher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad = EchoRun(exit_code=1, stderr_tail="rmw failed", started_ns=0, ended_ns=NS)
+    echo = FakeEcho({"/tf_static": bad, "/tf": _run()})
+    cap = _capture(
+        monkeypatch, echo, {"/tf_static": _info("/tf_static", 1), "/tf": _info("/tf", 1)}
+    )
+    assert any("tf_static" in n and "rmw failed" in n for n in cap.notes)
+    assert not any("publishers delivered" in n for n in cap.notes)

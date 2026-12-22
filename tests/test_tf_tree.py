@@ -5,6 +5,8 @@ Every case builds a `TfCapture` by hand. Times are in seconds, converted to ns.
 
 from __future__ import annotations
 
+import random
+
 from topicforge.adapters.common.tf_tree import build_tf_report
 from topicforge.models import TfCapture, TfReport, TfSample
 
@@ -229,3 +231,33 @@ def test_no_path_finding_lists_only_the_frames_that_were_not_seen() -> None:
     both = _report(static=[_s("a", "b", 0)], source="x", target="y")
     finding = next(f for f in both.findings if f.kind == "no_path")
     assert finding.frames == ["x", "y"] and finding.text == "No frame named x or y was seen."
+
+
+def _post_dated_capture(phase: float, odom_phase: float, odom_stop: float = 8.0) -> list[TfSample]:
+    """8 s: 20 Hz odometry, a 10 Hz localizer stamping 1 s ahead, 20 ms latency."""
+    odom = [
+        _s("odom", "base_link", t, received=t + 0.02)
+        for t in (odom_phase + i / 20 for i in range(161))
+        if t <= odom_stop
+    ]
+    loc = [
+        _s("map", "odom", t, received=t + 0.02, stamp=t + 1)
+        for t in (phase + i / 10 for i in range(81))
+        if t <= 8.0
+    ]
+    return odom + loc
+
+
+def test_a_post_dated_edge_does_not_make_a_live_edge_stale() -> None:
+    rng = random.Random(7)
+    false_stale = 0
+    for _ in range(300):
+        samples = _post_dated_capture(rng.uniform(0, 0.1), rng.uniform(0, 0.05))
+        false_stale += _frame(_report(dynamic=samples), "base_link").stale
+    assert false_stale == 0
+
+
+def test_a_stopped_publisher_is_still_stale_beside_a_post_dated_one() -> None:
+    report = _report(dynamic=_post_dated_capture(0.05, 0.0, odom_stop=6.5))
+    assert _frame(report, "base_link").stale
+    assert "stale" in _kinds(report)

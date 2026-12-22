@@ -1,6 +1,6 @@
 """Anomaly detection in `analyze_bag`: injected faults are found, healthy bags give nothing.
 
-Bags are generated with `rosbags` (`tests/bag_builder.py`), so the module is sdist-safe. A fault
+Bags are generated with `rosbags` (`tests/bag_builder.py`). A fault
 test checks the topic or edge, the offset and the size named in the string; the false-alarm
 tests check that jitter, slow, bursty, latched and built-in topics stay silent.
 """
@@ -208,8 +208,6 @@ def test_without_rosbags_the_cli_path_says_anomalies_were_not_checked(
 def test_the_cli_path_reports_the_same_anomalies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if not OMNISIM.exists():
-        pytest.skip("recorded bag left out of the sdist")
     series = _healthy()
     scan = series["scan"]
     series["scan"] = Series("/scan", "stamped", without(scan.times, BASE + 10 * NS, BASE + 13 * NS))

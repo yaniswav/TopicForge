@@ -57,7 +57,11 @@ class HealthService:
         rmw = resolve_rmw(ros_backend, os.environ)
         security = resolve_security(ros_backend, os.environ)
         sampling, sampling_note = _sampling_status(self._adapter)
+        decode = getattr(self._adapter, "dds_decode_enabled", False)
+        # Left to the schema defaults ("disabled" and its note) when decoding is off.
+        decoding = {"payload_decoding": "enabled", "payload_decoding_note": None} if decode else {}
         return HealthReport(
+            **decoding,
             now_ns=time.time_ns(),
             observer_started_ns=observer.get("observer_started_ns"),
             tracker_running=observer.get("running"),
@@ -84,7 +88,7 @@ class HealthService:
                 if dds_backend in ("none", "mock")
                 else None
             ),
-            dds_decode=getattr(self._adapter, "dds_decode_enabled", False),
+            dds_decode=decode,
             dds_domain_id=self._settings.dds_domain_id,
             observed_domain_note=(
                 f"Only DDS domain {self._settings.dds_domain_id} (joined at startup) is "

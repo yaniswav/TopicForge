@@ -192,7 +192,7 @@
         "additionalProperties": {
           "$ref": "#/$defs/NameLifecycle"
         },
-        "description": "Names seen with several GUIDs or lost at least once (absent: ran once). A restart is a new GUID, same name. Window only.",
+        "description": "Names seen with several GUIDs or lost (absent: ran once, or unnamed). Restart: same name, new GUID. Window only.",
         "type": "object"
       },
       "restarts_note": {

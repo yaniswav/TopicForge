@@ -12,6 +12,7 @@ from topicforge.adapters.common.lifecycle import (
     MAX_EVENTS,
     MAX_PARTICIPANTS,
     LifecycleBuffer,
+    with_event_node_names,
 )
 
 
@@ -257,3 +258,14 @@ def test_mock_participant_events_carry_node_names() -> None:
     by_name = {e.name: e for e in MockAdapter().participant_events(0, 300)}
     assert by_name["nav_planner"].node_names == ["/nav_planner"]
     assert by_name[None].node_names == []
+
+
+def test_an_event_keeps_the_node_name_of_a_participant_that_is_shutting_down() -> None:
+    buffer = LifecycleBuffer()
+    guid = "0110aaaa.00000001.00000002.000001c1"
+    buffer.record_seen(guid=guid, vendor="cyclone", hostname=None, domain_id=0, now_ns=1)
+    events = buffer.events_since(lookback_s=60, domain_id=0, now_ns=2)
+    participants = buffer.snapshot_participants(domain_id=0)
+    (event,) = with_event_node_names(events, participants, {guid[:26]: ("/talker",)})
+    assert event.node_names == ["/talker"]
+    assert with_event_node_names(events, participants)[0].node_names == []

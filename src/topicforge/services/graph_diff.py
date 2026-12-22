@@ -153,7 +153,14 @@ def _diff_counts(base: GraphSnapshot, cur: GraphSnapshot, out: DiffResult) -> No
     if base.source != "live" or cur.source != "live":
         out.not_compared["counts"] = "a bag holds no publisher or subscriber counts"
         return
-    for name in sorted(base.topics.keys() & cur.topics.keys()):
+    shared = sorted(base.topics.keys() & cur.topics.keys())
+    unknown = [n for n in shared if None in (base.topics[n].publishers, cur.topics[n].publishers)]
+    if unknown:
+        more = f" and {len(unknown) - 5} more" if len(unknown) > 5 else ""
+        out.not_compared["counts"] = (
+            f"publisher and subscriber counts could not be read for {', '.join(unknown[:5])}{more}"
+        )
+    for name in shared:
         for label, before, after in (
             ("publisher_count", base.topics[name].publishers, cur.topics[name].publishers),
             ("subscriber_count", base.topics[name].subscribers, cur.topics[name].subscribers),

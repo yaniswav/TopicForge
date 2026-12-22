@@ -4,12 +4,12 @@
 # After a release reaches PyPI, regenerate the lock: `cd plugin && uv lock`.
 [project]
 name = "topicforge-claude-plugin"
-version = "0.11.3"
+version = "0.11.4"
 description = "Locked launch manifest for the TopicForge Claude plugin."
 # Kept below 3.14: only cyclonedds 11.1.1 and later ship CPython 3.14 wheels; uv fetches 3.13.
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "topicforge==0.11.3",
+    "topicforge==0.11.4",
     # `--with pillow` in `.mcp.json`, for raw images in `get_image`: the directory refuses extras.
     "pillow==12.3.0",
 ]

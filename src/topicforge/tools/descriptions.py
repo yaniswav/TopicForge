@@ -157,7 +157,7 @@ HEALTH_CHECK_DESC = (
     "tracker status `tracker_*` (errors, evictions or a stale pass mean gaps). `live` "
     "with `ros_backend` `none` is a DDS-only setup: use `list_endpoints`. With "
     "`dds_backend` `none`, `dds_inactive_note` says why. `payload_decoding` is "
-    "`disabled` (DDS user-topic payloads are not decoded); `dds_security` is "
+    "`disabled` unless `TOPICFORGE_DDS_DECODE=on`; `dds_security` is "
     "`not_supported`. **Always succeeds**: call it first when something looks wrong." + NO_LOCK_NOTE
 )
 
@@ -426,8 +426,8 @@ PEEK_BAG_SAMPLES_DESC = (
     "`TFMessage` or `Log` (`payload`), else the bag record time (`recorded`); "
     "`recorded_ns` is always the record time. Each `payload` carries `_decode_status` "
     "(`full` / `partial` / `raw`). `count` defaults to 5, clamped to 50. **Uses the "
-    "`rosbags` library** and needs the ROS 2 side of the runtime (an error on a "
-    "DDS-only setup). Mock returns fixtures on canned paths. A bag without embedded "
+    "`rosbags` library**, no `ros2` needed. "
+    "Mock returns fixtures on canned paths. A bag without embedded "
     "definitions (Humble `.db3`) is decoded with those of its recorded distro, or "
     "Humble; `note` says which. Arrays over 4096 elements are cut and `note` lists "
     "them. **Read-only by architecture**. **Raises an MCP error** when the path does "

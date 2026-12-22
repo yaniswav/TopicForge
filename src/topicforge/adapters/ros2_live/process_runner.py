@@ -23,9 +23,9 @@ from typing import IO
 
 from topicforge.adapters.common.spawned_pids import record_spawn
 from topicforge.adapters.ros2_live.process_tree import (
-    JobObject,
     kill_process_tree,
     spawn_options,
+    tie_to_server,
 )
 
 log = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ def run_process(
         **spawn_options(),
     )
     record_spawn(proc.pid)
-    job = JobObject.attach(proc.pid)
+    tie = tie_to_server(proc.pid)
     out = _Capture(proc.stdout, max_output_bytes)
     err = _Capture(proc.stderr, max_output_bytes)
     out.thread.start()
@@ -123,9 +123,9 @@ def run_process(
             timed_out = out.thread.is_alive() or err.thread.is_alive()
     finally:
         if timed_out or proc.poll() is None:
-            kill_process_tree(proc, job)
-        elif job is not None:
-            job.release()
+            kill_process_tree(proc, tie)
+        elif tie is not None:
+            tie.release()
         for capture in (out, err):
             capture.thread.join(timeout=_JOIN_AFTER_KILL_SEC)
     if out.thread.is_alive() or err.thread.is_alive():

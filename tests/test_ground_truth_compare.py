@@ -2000,3 +2000,30 @@ def test_the_bench_publisher_uses_the_truth_constants() -> None:
     for needle in ("model.urdf_text()", "model.BENCH_PARAMS", '"/robot_description"'):
         assert needle in source
     assert bench.BENCH_TOPICS["/robot_description"] == ("std_msgs/msg/String", True)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "01_health_check",
+        "05_list_endpoints",
+        "06_detect_qos_mismatches",
+        "08_sample_scan_defaults",
+        "08c_sample_scan_rate",
+        "08d_sample_clock_rate",
+    ],
+)
+def test_a_tool_error_is_never_silent(tmp_path: Path, name: str) -> None:
+    truth = json.loads((FIXTURES / "omnisim_071_rerun_truth.json").read_text(encoding="utf-8"))
+    results = json.loads((FIXTURES / "omnisim_071_rerun_results.json").read_text(encoding="utf-8"))
+    results[name] = {"isError": True, "content": ["boom"]}
+    code, report = _run(tmp_path, truth, results)
+    assert code == 1
+    assert f"{name} answered" in _metrics(report, "FAIL")
+
+
+def test_a_malformed_visibility_answer_is_a_shape_row_not_a_crash(tmp_path: Path) -> None:
+    res = compare.Results(_write_results(tmp_path, {"eps": {"parsed": [[["x"]]]}}))
+    rep = compare.Report()
+    compare.check_visibility({"visibility": {"endpoints_call": "eps"}}, res, rep)
+    assert [r["verdict"] for r in rep.rows] == ["SHAPE"]

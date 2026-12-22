@@ -104,7 +104,7 @@ def test_the_enclave_name_slash_is_not_a_restart_key() -> None:
     table, note = restarts_from_events(events)
     assert table == {}
     assert note is not None and "4 unnamed" in note and "`/`" in note
-    assert "restarts_by_node" not in note
+    assert "`restarts_by_node` of `list_participants`" in note  # not a field of this listing
 
 
 def test_participant_note_points_to_restarts_by_node() -> None:

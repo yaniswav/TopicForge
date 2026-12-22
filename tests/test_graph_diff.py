@@ -494,3 +494,38 @@ def test_graph_diff_tool_can_snapshot_a_bag() -> None:
     assert data is not None
     assert data["current"]["source"] == "bag" and data["current"]["path"] == "/tmp/demo.mcap"
     assert {"nodes", "counts"} <= set(data["not_compared"])
+
+
+def test_unreadable_counts_are_named_not_reported_as_zero(
+    fake: FakeAdapter, service: GraphDiffService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.topics["/robot_description"] = ("std_msgs/msg/String", 1, 0)
+    reads: list[str] = []
+
+    def sample_messages(topic: str, *args: Any, **kwargs: Any) -> Any:
+        reads.append(topic)
+        return SimpleNamespace(samples=[SimpleNamespace(payload={"data": "<robot name='r'/>"})])
+
+    fake.sample_messages = sample_messages  # type: ignore[attr-defined]
+    service.diff("previous", None)
+    monkeypatch.setattr(
+        fake,
+        "list_topics",
+        lambda: [
+            TopicListItem(
+                name=n,
+                message_type=t,
+                publisher_count=0,
+                subscriber_count=0,
+                counts_unknown=True,
+            )
+            for n, (t, _p, _s) in fake.topics.items()
+        ],
+    )
+
+    diff = service.diff("previous", None)
+
+    assert diff.changes == []
+    assert "/scan" in diff.not_compared["counts"]
+    assert "robot_description" not in diff.not_compared
+    assert len(reads) == 2

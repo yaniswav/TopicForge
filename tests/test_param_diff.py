@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from topicforge.adapters.common.nodes import build_parameters
@@ -214,3 +216,39 @@ def test_a_bad_file_gives_a_note_not_an_exception() -> None:
     diff, summary, note = build_param_diff("a: [", NODE, [])
     assert diff is None and summary is None
     assert (note or "").startswith("params_file not compared")
+
+
+@pytest.mark.parametrize(
+    "value", ["2024-13-01", "!!int abc", "!!float ''", "!!bool abc", "!!timestamp abc"]
+)
+def test_a_value_that_does_not_fit_its_yaml_type_is_a_param_file_error(value: str) -> None:
+    text = f"lidar_driver:\n  ros__parameters:\n    secret_thing: {value}\n"
+    with pytest.raises(ParamFileError, match="does not fit its YAML type") as info:
+        load_params_document(text)
+    assert "abc" not in str(info.value)
+
+
+def _merge_bomb(levels: int) -> str:
+    lines = ["a0: &a0 {k: 1}"]
+    for i in range(1, levels + 1):
+        lines.append(f"a{i}: &a{i}\n  <<: [{', '.join([f'*a{i - 1}'] * 10)}]")
+    return "\n".join(lines) + "\n"
+
+
+def test_nested_merge_keys_never_expand_without_bound() -> None:
+    """Refused up to PyYAML 6.0.3; later versions drop the duplicate keys, so the file just loads."""
+    started = time.monotonic()
+    try:
+        load_params_document(_merge_bomb(7))
+    except ParamFileError as exc:
+        assert "expands to more than" in str(exc)
+    assert time.monotonic() - started < 2.0
+
+
+def test_ordinary_merge_keys_still_work() -> None:
+    text = (
+        "defaults: &d\n  a: 1\n  b: 2\nextra: &e {c: 3}\n"
+        "lidar_driver:\n  ros__parameters:\n    <<: [*d, *e]\n    b: 5\n"
+    )
+    declared, _ = declared_parameters(load_params_document(text), NODE)
+    assert declared == {"a": 1, "b": 5, "c": 3}

@@ -297,6 +297,18 @@ def _qos_ok(got: tuple[str, str], want: set[tuple[str, str]]) -> bool:
     return got in want or (len(want) > 1 and "mixed" in got)
 
 
+def _answered(section: str, name: str, res: Results, rep: Report) -> dict[str, Any] | None:
+    """The call's answer. A failed call gets a FAIL row; a missing file (older run) stays silent."""
+    data = res.load(name)
+    if data is None:
+        return None
+    err = tool_err(data)
+    if err is None:
+        return data
+    rep.add(section, f"{name} answered", "an answer", err, "FAIL", "", res.times.get(name))
+    return None
+
+
 # ---------------------------------------------------------------------------- graph
 def _truth_topics(gt: dict) -> dict[str, dict]:
     return {t["name"]: t for t in gt["graph"]["before_capture"]["topics"]}
@@ -423,8 +435,8 @@ def _check_topic_qos(truth: dict[str, dict], res: Results, rep: Report) -> None:
 
 
 def _check_health(gt: dict, res: Results, rep: Report) -> None:
-    data = res.load("01_health_check")
-    if not data or tool_err(data):
+    data = _answered("graph", "01_health_check", res, rep)
+    if not data:
         return
     health = (objs(data) or [{}])[0]
     wall = res.times.get("01_health_check")
@@ -702,8 +714,8 @@ def _check_walls(gt: dict, ranges: list[float], rep: Report, wall: float | None)
 
 
 def _check_default_truncation(lidar: dict, res: Results, rep: Report) -> None:
-    data = res.load("08_sample_scan_defaults")
-    if not data or tool_err(data):
+    data = _answered("scan", "08_sample_scan_defaults", res, rep)
+    if not data:
         return
     payload = objs(data)[0]["samples"][0]["payload"]
     ok = len(payload["ranges"]) < lidar["n_beams"] and "ranges" in (
@@ -990,6 +1002,8 @@ def check_rates(gt: dict, res: Results, rep: Report) -> None:
     fixed = set(truth.get("fixed_rate_topics") or [])
     verdicts_ok = tuple(truth.get("expected_verdicts") or ("stable", "jittery"))
     rtf = (gt.get("omnisim") or {}).get("real_time_factor_during_window")
+    for name in ("08c_sample_scan_rate", "08d_sample_clock_rate"):
+        _answered("rates", name, res, rep)
     blocks = _rate_blocks(res)
     if not any(b[1].get("rate") for b in blocks):
         rep.add(
@@ -1235,8 +1249,8 @@ def check_dds(gt: dict, res: Results, rep: Report) -> None:
         wall,
     )
     _check_endpoints(before, res, rep)
-    mism = res.load("06_detect_qos_mismatches")
-    if mism and not tool_err(mism):
+    mism = _answered("dds", "06_detect_qos_mismatches", res, rep)
+    if mism:
         out = objs(mism)[0]
         total = out.get("reports_total", len(out.get("reports", [])))
         rep.add(
@@ -1259,8 +1273,8 @@ def _is_cli_participant(p: dict[str, Any]) -> bool:
 
 
 def _check_endpoints(before: dict, res: Results, rep: Report) -> None:
-    data = res.load("05_list_endpoints")
-    if not data or tool_err(data):
+    data = _answered("dds", "05_list_endpoints", res, rep)
+    if not data:
         return
     eps = listing(data, "endpoints")
     wall = res.times.get("05_list_endpoints")
@@ -2377,7 +2391,6 @@ def _check_vis_health(truth: dict, res: Results, rep: Report) -> None:
     )
 
 
-@guard("visibility")
 def _check_vis_qos_nodes(truth: dict, res: Results, rep: Report) -> None:
     """The QoS scan names the writer's node on its pairs (null on every pair in 0.8.1)."""
     name = truth.get("qos_call")
@@ -2408,6 +2421,7 @@ def _check_vis_qos_nodes(truth: dict, res: Results, rep: Report) -> None:
     )
 
 
+@guard("visibility")
 def check_visibility(gt: dict, res: Results, rep: Report) -> None:
     """DDS visibility: endpoint node names, participant endpoint counts, SROS2 health (0.8.0)."""
     truth = gt.get("visibility")

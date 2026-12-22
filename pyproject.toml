@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "topicforge"
-version = "0.11.3"
+version = "0.11.4"
 description = "ROS Topic Inspector & Bag Analyzer MCP server for AI agents"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -99,8 +99,10 @@ Changelog = "https://github.com/yaniswav/TopicForge/blob/main/CHANGELOG.md"
 packages = ["src/topicforge"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/topicforge", "tests", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
-exclude = [".claude", "docs/projet-file/**", "docs/projet-file", "tests/fixtures/bags/**", "CLAUDE.md", "*.pdf", ".pytest_cache", "pytest-cache-files-*", "pro", "mcpb"]
+# Anchored: a bare "README.md" also matches every README of examples/, scripts/ and plugin/.
+# No tests: they need scripts/, examples/ and recorded bags, which only the repository has.
+include = ["/src/topicforge", "/docs", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml"]
+exclude = ["/docs/projet-file", "CLAUDE*.md", "*.pdf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

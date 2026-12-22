@@ -15,7 +15,7 @@ with the same rules. A name that looks like a secret is never shown from the fil
 entry is `masked` whatever the node holds. A live value the node cut for its size is
 compared with the file's value cut the same way.
 
-The file is parsed with `yaml.safe_load` (no Python objects). Aliases can make a small
+The file is parsed with a `yaml.SafeLoader` (no Python objects). Aliases can make a small
 file expand into a huge tree, so a document with more than `MAX_DOCUMENT_NODES` expanded
 values is refused.
 """
@@ -66,14 +66,39 @@ class ParamComparison:
     live_only_names: tuple[str, ...] = ()
 
 
+class _BoundedLoader(yaml.SafeLoader):
+    """`SafeLoader` that counts the pairs merge keys (`<<`) copy: nested merges multiply them."""
+
+    merged = 0
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        for key, value in node.value:
+            if key.tag != "tag:yaml.org,2002:merge":
+                continue
+            for source in value.value if isinstance(value, yaml.SequenceNode) else [value]:
+                if isinstance(source, yaml.MappingNode):
+                    self.flatten_mapping(source)
+                    self.merged += len(source.value)
+                    if self.merged > MAX_DOCUMENT_NODES:
+                        raise ParamFileError(
+                            f"the file expands to more than {MAX_DOCUMENT_NODES} values"
+                        )
+        super().flatten_mapping(node)
+
+
 def load_params_document(text: str) -> Mapping[str, object]:
     """The mapping a parameter file holds; raises `ParamFileError` when it cannot be read."""
     try:
-        document = yaml.safe_load(text)
+        document = yaml.load(text, Loader=_BoundedLoader)
+    except ParamFileError:  # a `ValueError` itself: keep its own message
+        raise
     except yaml.YAMLError as exc:
         raise ParamFileError(_yaml_problem(exc)) from exc
     except RecursionError as exc:
         raise ParamFileError("the file is nested too deeply") from exc
+    except (ValueError, OverflowError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        # PyYAML's constructors raise these for `2024-13-01`, `!!int abc`, `!!bool abc`, ...
+        raise ParamFileError("a value in the file does not fit its YAML type") from exc
     if not isinstance(document, Mapping):
         raise ParamFileError("the top level of the file is not a mapping of node names")
     if _exceeds(document, MAX_DOCUMENT_NODES):

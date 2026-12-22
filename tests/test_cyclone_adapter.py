@@ -236,3 +236,44 @@ def test_peek_resolves_a_ros_style_name_to_the_mangled_topic() -> None:
         assert result.note is not None and "'rt/scan'" in result.note
     finally:
         del writer
+
+
+def test_declared_rate_is_found_for_every_accepted_topic_name() -> None:
+    """A 100 ms Deadline on `rt/scan` shows for `scan` and `/scan` too, decoding off."""
+    import time
+    import types
+    from dataclasses import dataclass
+
+    from cyclonedds.core import Policy, Qos
+    from cyclonedds.domain import DomainParticipant
+    from cyclonedds.idl import IdlStruct
+    from cyclonedds.pub import DataWriter
+    from cyclonedds.topic import Topic
+    from cyclonedds.util import duration
+
+    beam_type = dataclass(
+        types.new_class(
+            "Beam",
+            (IdlStruct,),
+            {"typename": "topicforge_test::DeadlineBeam"},
+            lambda ns: ns.update(__annotations__={"value": int}),
+        )
+    )
+
+    writer_participant = DomainParticipant(0)
+    writer = DataWriter(
+        writer_participant,
+        Topic(writer_participant, "rt/scan", beam_type),
+        qos=Qos(Policy.Deadline(duration(milliseconds=100))),
+    )
+    adapter = CycloneDdsAdapter(domain_id=0)
+    adapter.await_discovery_ready()
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        if adapter.topic_metrics("rt/scan", 60).declared_frequency_hz is not None:
+            break
+        time.sleep(0.2)
+
+    for name in ("rt/scan", "/scan", "scan"):
+        assert adapter.topic_metrics(name, 60).declared_frequency_hz == 10.0, name
+    assert writer is not None

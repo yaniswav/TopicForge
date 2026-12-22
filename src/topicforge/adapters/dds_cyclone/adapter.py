@@ -532,7 +532,11 @@ class CycloneDdsAdapter:
             lookback_s=lookback_s,
             domain_id=self._domain_id,
         )
-        return with_event_node_names(events, self.list_participants(self._domain_id))
+        return with_event_node_names(
+            events,
+            self.list_participants(self._domain_id),
+            self._caches.snapshot(self._domain_id).node_names_last,
+        )
 
     def topic_metrics(self, topic: str, window_s: int = 60, domain_id: int = 0) -> TopicMetrics:
         """Metrics from the buffer that `peek_dds_samples` fills.
@@ -545,11 +549,12 @@ class CycloneDdsAdapter:
             raise AdapterError(f"window_s must be in 1..3600, got {window_s}")
         if self._decode and topic not in BUILTIN_DCPS_TOPICS:
             return self._rate_of_user_topic(topic, window_s)
+        resolved, _ = resolve_topic_filter(topic, self._discovered_topic_names())
         metrics = self._metrics.compute_metrics(
             topic=topic,
             window_s=window_s,
             domain_id=self._domain_id,
-            declared_hz=self._declared_hz(topic),
+            declared_hz=self._declared_hz(resolved or topic),
             mode_effective="live",
         )
         update: dict[str, Any] = {"status": metrics_status(topic, metrics.samples_observed)}

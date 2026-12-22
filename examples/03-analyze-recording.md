@@ -19,8 +19,8 @@ to exist. `peek_bag_samples` uses `rosbags` in live
 mode, which ships with topicforge.
 
 The fixture models a 42.5-second recording of the differential robot
-from [`01-discover-ros2-stack.md`](01-discover-ros2-stack.md), with four
-topics and two canned anomaly strings.
+from [`01-discover-ros2-stack.md`](01-discover-ros2-stack.md), with five
+topics plus one rosbag2 internal one, and two canned anomaly strings.
 
 ## Conversation
 
@@ -37,12 +37,13 @@ Claude calls: `analyze_bag(path="/tmp/demo.mcap")` -> returns a
   "path": "/tmp/demo.mcap",
   "storage_format": "mcap",
   "duration_s": 42.5,
-  "message_count": 1288,
+  "message_count": 1298,
   "topics": [
     {"name": "/cmd_vel", "message_type": "geometry_msgs/msg/Twist", "message_count": 425, "frequency_hz": 10.0},
     {"name": "/odom", "message_type": "nav_msgs/msg/Odometry", "message_count": 425, "frequency_hz": 10.0},
     {"name": "/scan", "message_type": "sensor_msgs/msg/LaserScan", "message_count": 425, "frequency_hz": 10.0},
     {"name": "/tf", "message_type": "tf2_msgs/msg/TFMessage", "message_count": 12, "frequency_hz": 0.28},
+    {"name": "/rosout", "message_type": "rcl_interfaces/msg/Log", "message_count": 10, "frequency_hz": 2.0},
     {"name": "/events/write_split", "message_type": "rosbag2_interfaces/msg/WriteSplitEvent", "message_count": 1, "kind": "rosbag2_internal"}
   ],
   "anomalies": [
@@ -80,14 +81,13 @@ The first looks like this:
   "payload": {
     "_decode_status": "full",
     "linear": {"x": 0.2, "y": 0.0, "z": 0.0},
-    "angular": {"x": 0.0, "y": 0.0, "z": 0.0},
-    "_msgtype": "geometry_msgs/msg/Twist"
+    "angular": {"x": 0.0, "y": 0.0, "z": 0.0}
   }
 }
 ```
 
-The mock fixture only holds samples for `/cmd_vel` (5 samples) and
-`/odom` (3 samples). Asking for any other topic in the mock, `/scan`
+The mock fixture only holds samples for `/cmd_vel` (5 samples),
+`/odom` (5) and `/rosout` (10). Asking for any other topic in the mock, `/scan`
 included, returns an empty `samples` list rather than an error. A real
 bag raises an error when the topic is not in the file, and lists the
 topics it does contain.

@@ -1,6 +1,6 @@
 """URDF through fields: `inspect_tf(urdf_path=)` and joints published on the wrong stream.
 
-Everything is built from strings and `tmp_path` files, so the tests run from the sdist and
+Everything is built from strings and `tmp_path` files, so the tests run
 without ROS 2. Flagship: a URDF frame that is never published plus one joint of the wrong
 type is reported; the healthy pair reports nothing.
 """

@@ -870,3 +870,23 @@ read the previous run's `READY`, the agent found an empty folder) and is not cou
 - New feedback: a `compared` flag on `detect_qos_mismatches` rather than a sentence; `path` null
   without a reason under `findings_only`; `diagnose` on `restart_loop` uses most of its 30 s
   default budget.
+
+## 0.11.4 campaign (v10, partial)
+
+On `fix/0.11.4`, same host, wrapper and agents as v9. `diagnose` alone ran on the eight scenarios:
+the expected finding each time, 0 critical and 0 warning on `healthy`. Two scenarios were run with
+a blind agent, those the new restart rule (`docs/CONTRACT.md` 9.35) can change:
+
+| Scenario | Grade | Tool calls (broker) | Notes |
+|---|---|---|---|
+| `restart_loop` | correct (loop, cause "costmap not received", at least 12 restarts) | 6 (1 error) | truth 12 when the last `diagnose` was called |
+| `healthy` | correct, no false alarm | 20 (1 error) | the agent sampled every topic itself; the error is `get_image` without Pillow on this host |
+
+The rule itself was measured on Jazzy with Fast DDS and Cyclone: three copies of a node side by
+side are a warning, never a loop; a loop of exits is critical from the second restart; a loop of
+SIGKILL is critical after about 18 s on Cyclone and 27 s on Fast DDS, whose killed participants
+stay listed for about 20 s. Before that the finding is a warning that names both causes.
+
+Feedback: `restarts_by_name` is empty for ROS 2 nodes (they share the name `/`), which reads as a
+contradiction next to `diagnose`; `returned` and `total` differ under a `node` filter while
+`truncated` is false; a `ros2` CLI that left is an info without `expected`.

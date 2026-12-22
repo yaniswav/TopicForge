@@ -318,3 +318,16 @@ def test_mock_bag_samples_follow_the_stamp_contract() -> None:
             assert sample.stamp_source in ("header", "recorded", "payload")
             assert sample.recorded_ns is not None
             assert "_msgtype" not in sample.payload
+
+
+def test_a_filtered_mock_peek_has_no_rate(mock_adapter: MockAdapter) -> None:
+    result = mock_adapter.peek_bag_samples("/tmp/demo.mcap", "/rosout", 50, min_log_level="info")
+    assert result.count > 0 and result.rate is None
+
+
+def test_a_mock_peek_without_a_fixture_says_so(mock_adapter: MockAdapter) -> None:
+    result = mock_adapter.peek_bag_samples("/tmp/demo.mcap", "/never/recorded", 5)
+    assert result.count == 0 and result.samples == []
+    assert result.note == (
+        "Mock: no sample fixture for this topic; this says nothing about a real bag."
+    )

@@ -153,13 +153,12 @@ class MetricsBuffer:
 
         # Frequency is N-1 intervals over (newest - oldest), not (now - oldest),
         # which would include idle time since the last peek. Samples from one
-        # peek share a receive_ns (span 0) and give no frequency rather than
-        # an invented one.
+        # peek share a receive_ns and count as one tick: a single peek gives no
+        # frequency rather than an invented one.
+        ticks = len(set(receive_times))
         sample_span_ns = newest_ns - oldest_ns
         freq_observed: float | None = (
-            (samples_observed - 1) / (sample_span_ns / 1_000_000_000)
-            if samples_observed >= 2 and sample_span_ns > 0
-            else None
+            (ticks - 1) / (sample_span_ns / 1_000_000_000) if ticks >= 2 else None
         )
 
         # Per writer: merging independent writers would read their counter

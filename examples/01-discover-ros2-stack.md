@@ -36,8 +36,8 @@ Claude calls: `get_topic_info(topic="/scan")` -> returns
 `subscriber_count=1`, `publisher_qos.reliability="best_effort"`,
 `publisher_nodes=["/lidar_driver"]`, `subscriber_nodes=["/nav_planner"]`. Then
 `sample_messages(topic="/scan", count=2)` -> returns 2 deterministic
-`MessageSample` objects (the fixture holds 3, so `count` of 3 or more
-returns 3).
+`MessageSample` objects (the fixture holds 5, so `count` of 5 or more
+returns 5).
 
 You:
 

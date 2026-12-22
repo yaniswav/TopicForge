@@ -32,9 +32,9 @@ from topicforge.adapters.base import AdapterError
 from topicforge.adapters.common.spawned_pids import record_spawn
 from topicforge.adapters.ros2_live.echo_parser import ECHO_DOCUMENT_SEPARATOR, join_document_lines
 from topicforge.adapters.ros2_live.process_tree import (
-    JobObject,
     kill_process_tree,
     spawn_options,
+    tie_to_server,
 )
 
 __all__ = ["EchoDocument", "EchoRun", "kill_process_tree", "stream_echo"]
@@ -138,7 +138,7 @@ def stream_echo(
             f"could not start `{os.path.basename(cmd[0])}`: {exc.strerror or type(exc).__name__}"
         ) from exc
     record_spawn(proc.pid)
-    job = JobObject.attach(proc.pid)
+    tie = tie_to_server(proc.pid)
     lines: queue.Queue[tuple[str, int] | None] = queue.Queue()
     stderr_lines: deque[str] = deque(maxlen=_STDERR_KEPT_LINES)
     threads = [
@@ -153,7 +153,7 @@ def stream_echo(
         _collect(run, proc, lines, count, deadline_s, max_document_chars)
         run.ended_ns = time.time_ns()
     finally:
-        kill_process_tree(proc, job)
+        kill_process_tree(proc, tie)
         for thread in threads:
             thread.join(timeout=_JOIN_TIMEOUT_SEC)
         if any(thread.is_alive() for thread in threads):

@@ -4,7 +4,7 @@ TopicForge is a read-only MCP server for ROS 2 and DDS. This plugin bundles the 
 
 ## What is included
 
-- MCP server `topicforge`, started with `uvx` from the `topicforge` package on PyPI (version pinned to 0.11.3). It exposes eighteen read-only tools: `health_check`, `list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `sample_messages`, `analyze_bag`, `peek_bag_samples`, `list_participants`, `list_endpoints`, `detect_qos_mismatches`, `participant_events`, `peek_dds_samples`, `topic_metrics`, `inspect_tf`, `graph_diff`, `diagnose`, `get_image`. Pillow is installed next to it (`--with`), for raw camera images.
+- MCP server `topicforge`, started with `uvx` from the `topicforge` package on PyPI (version pinned to 0.11.4). It exposes eighteen read-only tools: `health_check`, `list_topics`, `get_topic_info`, `list_nodes`, `get_node_info`, `sample_messages`, `analyze_bag`, `peek_bag_samples`, `list_participants`, `list_endpoints`, `detect_qos_mismatches`, `participant_events`, `peek_dds_samples`, `topic_metrics`, `inspect_tf`, `graph_diff`, `diagnose`, `get_image`. Pillow is installed next to it (`--with`), for raw camera images.
 - Skill `diagnose-dds-bus`: what to call, and in which order, when nodes do not talk, a topic gets no data, or a node crashed or restarts.
 - Skill `inspect-ros2-robot`: listing topics, sampling messages and reading bags, including large arrays and simulation time.
 - Skill `diagnose-nav2`: the call order for a Nav2 stack that does not start, aborts goals or does not move the robot (lifecycle managers, bonds, goal status, TF, logs), and what TopicForge cannot see there.
@@ -14,7 +14,7 @@ TopicForge is a read-only MCP server for ROS 2 and DDS. This plugin bundles the 
 
 - [`uv`](https://docs.astral.sh/uv/) on PATH, which provides `uvx`. The first start downloads the package and the Cyclone DDS binding, so it can take a little while.
 - A local MCP server: it runs on your machine, in Claude Code and in Cowork sessions that run on your computer. It does not run in claude.ai chat.
-- ROS 2 on PATH is optional. Without it the ROS 2 tools fall back to fixtures (a fictional demo robot) and `health_check` reports `mode: mock`. The DDS tools work without ROS 2.
+- ROS 2 on PATH is optional. Without it, with the default `cyclone` backend, the server is DDS-only: `health_check` reports `mode: live` and `ros_backend: none`, the ROS 2 graph tools return an error, the DDS tools work and the bag tools read real files. Fixtures (a fictional demo robot) need `TOPICFORGE_MODE=mock`, or no `ros2` and no DDS backend (backend `mock`, or a Cyclone binding that cannot load).
 
 ## Install
 
@@ -39,10 +39,10 @@ Claude Code asks for two options when the plugin is enabled:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `dds_backend` | `cyclone` | `cyclone` joins the DDS bus as a read-only participant. `mock` serves fixtures. `auto` picks the best available. |
+| `dds_backend` | `cyclone` | `cyclone` joins the DDS bus as a read-only participant. `mock` selects no DDS backend (fixtures are served only when `ros2` is not found either). `auto` picks the best available. |
 | `dds_domain_id` | `0` | The one DDS domain observed (0 to 232). Fixed at startup. |
 
-The server runs with `TOPICFORGE_MODE=auto`: live ROS 2 when `ros2` is on PATH, fixtures otherwise. Cowork does not prompt for options and uses the defaults. To use other settings there, edit `.mcp.json`.
+The server runs with `TOPICFORGE_MODE=auto`: live ROS 2 when `ros2` is on PATH; otherwise DDS-only, or fixtures when no DDS backend comes up. Cowork does not prompt for options and uses the defaults. To use other settings there, edit `.mcp.json`.
 
 Without DDS, set `dds_backend` to `mock`, or use the standalone install `uvx topicforge`.
 
@@ -50,7 +50,7 @@ Without DDS, set `dds_backend` to `mock`, or use the standalone install `uvx top
 
 This folder is also an [Agent Plugins](https://agent-plugins.org) 1.0.0 package, so Cursor and other compatible clients can load it: `plugin.json` is the manifest, `mcp.json` declares the server and `skills/` holds the three skills (shared with the Claude format above). The Claude files (`.claude-plugin/plugin.json`, `.mcp.json`) are left alone.
 
-The Agent Plugins format has no user-configuration prompt, so `mcp.json` uses fixed defaults: `TOPICFORGE_MODE=auto`, `TOPICFORGE_DDS_BACKEND=cyclone`, `TOPICFORGE_DDS_DOMAIN_ID=0`. To change them, edit the `env` block of `mcp.json` in the installed copy (backend `mock` serves fixtures, `auto` picks the best available; domain 0 to 232, fixed at startup) and restart the server.
+The Agent Plugins format has no user-configuration prompt, so `mcp.json` uses fixed defaults: `TOPICFORGE_MODE=auto`, `TOPICFORGE_DDS_BACKEND=cyclone`, `TOPICFORGE_DDS_DOMAIN_ID=0`. To change them, edit the `env` block of `mcp.json` in the installed copy (backend `mock` selects no DDS backend, `auto` picks the best available; domain 0 to 232, fixed at startup) and restart the server.
 
 ## Privacy
 
