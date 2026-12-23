@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
-## [0.11.4] - 2026-12-22
+## [0.11.4] - 2026-12-23
 
 Defects found by a review of 0.11.3. No new feature, no schema change (`docs/CONTRACT.md`
 section 9.35). `tools/list` is 103,594 bytes.
